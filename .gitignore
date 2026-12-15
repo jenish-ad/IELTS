@@ -79,5 +79,5 @@ Desktop.ini
 
 demo/
 
-dataset
-/backend/model_artifacts/
+dataset/
+/ml/model_artifacts/

@@ -12,22 +12,36 @@
 
 Open a terminal in the project root.
 
-### Backend
+```text
+backend/    FastAPI service
+ml/         Transcription, fluency analysis, datasets, and model cache
+frontend/   Next.js app
+```
+
+### Python (backend and ML)
+
+`backend/` and `ml/` share one uv workspace, with `uv.lock` and `.venv` at the project root.
+
+```powershell
+uv sync --all-packages --python 3.10
+```
+
+Start the API:
 
 ```powershell
 cd backend
-uv sync --python 3.10
 uv run uvicorn app.main:app
+cd ..
 ```
 
-From `backend`, run an assessment on one candidate answer.
+Run an assessment on one candidate answer:
 
 ```powershell
-uv run python -m app.pipeline.runner ../interview.mp3
+uv run python -m ielts_ml.pipeline.runner interview.mp3
 ```
 
 Assessments save to the project's `output/` directory by default. Pass `--output` to choose another file.
-Models download on first use and cache in `backend/model_artifacts/`. Set `IELTS_MODEL_ARTIFACTS_DIR` to override it.
+Models download on first use and cache in `ml/model_artifacts/`. Set `IELTS_MODEL_ARTIFACTS_DIR` to override it.
 
 ### Frontend
 
@@ -46,7 +60,7 @@ uvx pre-commit install
 uvx pre-commit run --all-files
 ```
 
-`uvx` runs pre-commit as a tool; it does not install it into the backend project.
+`uvx` runs pre-commit as a tool; it does not install it into the workspace.
 
 ### Verify FFmpeg
 
