@@ -1,18 +1,16 @@
 [project]
-name = "ielts-ml"
+name = "ml"
 version = "0.1.0"
-description = "Transcription and fluency analysis for IELTS speaking recordings"
+description = "IELTS scoring service: API, worker, and speaking pipeline"
 authors = [
     { name = "Jenish Adhikari", email = "adhicary.jen@gmail.com" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "torch==2.8.0",
     "torchaudio==2.8.0",
     "torchvision==0.23.0",
     "whisperx>=3.8.6",
-    "transformers>=4.57",
-    "scikit-learn>=1.7",
 ]
 
 [build-system]
@@ -23,3 +21,8 @@ build-backend = "hatchling.build"
 torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
 torchaudio = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
 torchvision = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

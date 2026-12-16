@@ -46,20 +46,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Docker configuration
-Dockerfile
-Dockerfile.*
-DockerFile
-*.dockerfile
-.dockerignore
-compose.yaml
-compose.yml
-compose.*.yaml
-compose.*.yml
-docker-compose.yaml
-docker-compose.yml
-docker-compose.*.yaml
-docker-compose.*.yml
+# Docker: Dockerfiles and compose files are tracked; local overrides are not
+docker-compose.override.yml
+compose.override.yaml
 
 # Local recordings, generated transcripts, and downloaded model caches
 input/
@@ -79,5 +68,12 @@ Desktop.ini
 
 demo/
 
-dataset/
+# Datasets live outside the services; only small index files are tracked
+/datasets/**
+!/datasets/*/
+!/datasets/*/test.json
+
+# ml: model weights, fitted artifacts, and local model cache
+/ml/models/
+/ml/artifacts/
 /ml/model_artifacts/

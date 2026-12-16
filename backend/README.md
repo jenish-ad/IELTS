@@ -1,16 +1,16 @@
-# IELTS speaking assessment backend
+# backend
 
-The FastAPI service. Speech analysis lives in the `ielts-ml` package in [`../ml`](../ml/README.md), which the backend depends on through the uv workspace.
+The FastAPI platform API. It will own auth, quotas, submissions, MongoDB persistence, and the webhook that receives results from [`../ml`](../ml/README.md). It talks to ml over HTTP only and does not import the `ml` package.
 
-Use Python 3.10, uv, and FFmpeg on PATH. Install from the repository root, then start the API from `backend/`:
+Use Python 3.12 and uv. `backend/` is a standalone uv project with its own `uv.lock` and `.venv`:
 
 ```powershell
-uv sync --all-packages --python 3.10
 cd backend
+uv sync
 uv run uvicorn app.main:app
 ```
 
-The API exposes `GET /` as a health check. HTTP audio upload is pending.
+The API exposes `GET /` as a health check.
 
 ## Structure
 

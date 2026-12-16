@@ -1,19 +1,15 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "HTTP API for IELTS speaking assessment"
+description = "IELTS platform API: auth, submissions, quotas, persistence"
 authors = [
     { name = "Jenish Adhikari", email = "adhicary.jen@gmail.com" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi[standard]>=0.141.1",
-    "ielts-ml",
     "uvicorn[standard]>=0.53.0",
 ]
 
 [tool.fastapi]
 entrypoint = "app.main:app"
-
-[tool.uv.sources]
-ielts-ml = { workspace = true }
