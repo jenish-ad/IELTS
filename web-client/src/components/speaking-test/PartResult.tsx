@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+
+import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
+import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
+import { isProblem, WordList } from "@/components/pronunciation/WordList";
+import { Card } from "@/components/ui/Card";
+import type { PronunciationResult } from "@/types/pronunciation";
+import type { Question } from "@/types/questions";
+
+interface PartResultProps {
+  question: Question;
+  audioUrl: string | null;
+  result: PronunciationResult | null;
+  error: string | null;
+}
+
+/** The analysis of one part: the question, the answer to replay, its scores and its words. */
+export function PartResult({ question, audioUrl, result, error }: PartResultProps) {
+  const [selected, setSelected] = useState<number | null>(() => result?.words.find(isProblem)?.position ?? null);
+  const selectedWord = result?.words.find((word) => word.position === selected) ?? null;
+  const problems = result ? result.words.filter(isProblem).length : 0;
+
+  return (
+    <section className="space-y-4">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight text-slate-900">Part {question.part}</h2>
+        <p className="mt-1 text-slate-600">{question.question}</p>
+      </div>
+      {audioUrl && <audio controls src={audioUrl} className="h-10 w-full max-w-xl" />}
+      {error && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          {error}
+        </p>
+      )}
+      {result && (
+        <>
+          <ScoreSummary result={result} />
+          <Card
+            title="What we heard"
+            description={
+              problems
+                ? `${problems} word${problems > 1 ? "s" : ""} to work on. Click a word to see its sounds.`
+                : "No word stands out. Click a word to see its sounds."
+            }
+          >
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+              <WordList words={result.words} selected={selected} onSelect={setSelected} />
+              <div className="rounded-lg border border-slate-200 p-4">
+                {selectedWord ? (
+                  <PhoneDetail word={selectedWord} />
+                ) : (
+                  <p className="text-sm text-slate-500">Select a word to see its sounds.</p>
+                )}
+              </div>
+            </div>
+          </Card>
+        </>
+      )}
+    </section>
+  );
+}

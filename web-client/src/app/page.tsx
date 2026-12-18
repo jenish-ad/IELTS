@@ -3,6 +3,12 @@ import Link from "next/link";
 /** One entry per assessment module. Add the next one here when its page exists. */
 const ASSESSMENTS = [
   {
+    href: "/speaking-test",
+    title: "Speaking test",
+    description:
+      "Answer one question from each part of the IELTS Speaking test, then get the pronunciation of all three answers analysed together.",
+  },
+  {
     href: "/pronunciation",
     title: "Pronunciation",
     description:

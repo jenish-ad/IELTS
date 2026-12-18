@@ -1,0 +1,138 @@
+[
+  {
+    "id": "C005_P1_Q1",
+    "part": 1,
+    "topic": "Work or study",
+    "question": "Do you work or are you a student?"
+  },
+  {
+    "id": "C005_P1_Q2",
+    "part": 1,
+    "topic": "Work or study",
+    "question": "Why did you choose that job or subject?"
+  },
+  {
+    "id": "C005_P1_Q3",
+    "part": 1,
+    "topic": "Work or study",
+    "question": "What do you enjoy most about it?"
+  },
+  {
+    "id": "C005_P1_Q4",
+    "part": 1,
+    "topic": "Work or study",
+    "question": "Would you like to change your job or subject in the future?"
+  },
+  {
+    "id": "C005_P1_Q5",
+    "part": 1,
+    "topic": "Hometown",
+    "question": "Where is your hometown?"
+  },
+  {
+    "id": "C005_P1_Q6",
+    "part": 1,
+    "topic": "Hometown",
+    "question": "What do you like most about living there?"
+  },
+  {
+    "id": "C005_P1_Q7",
+    "part": 1,
+    "topic": "Hometown",
+    "question": "How has your hometown changed in recent years?"
+  },
+  {
+    "id": "C005_P1_Q8",
+    "part": 1,
+    "topic": "Hometown",
+    "question": "Is it a good place for young people to live?"
+  },
+  {
+    "id": "C005_P1_Q9",
+    "part": 1,
+    "topic": "Weekends",
+    "question": "What do you usually do at the weekend?"
+  },
+  {
+    "id": "C005_P1_Q10",
+    "part": 1,
+    "topic": "Weekends",
+    "question": "Do you prefer to spend your weekends at home or going out?"
+  },
+  {
+    "id": "C005_P1_Q11",
+    "part": 1,
+    "topic": "Weekends",
+    "question": "What did you do last weekend?"
+  },
+  {
+    "id": "C005_P1_Q12",
+    "part": 1,
+    "topic": "Weekends",
+    "question": "Are your weekends different now from when you were a child?"
+  },
+  {
+    "id": "C005_P2_Q1",
+    "part": 2,
+    "topic": "Photographs",
+    "question": "Describe a photograph that you like.",
+    "cue_card": [
+      "what the photograph shows",
+      "who took it",
+      "when and where it was taken"
+    ],
+    "cue_card_explain": "and explain why you like this photograph.",
+    "prep_seconds": 60,
+    "speak_seconds": 120
+  },
+  {
+    "id": "C005_P2_Q2",
+    "part": 2,
+    "topic": "Photographs",
+    "question": "Do you often look at this photograph?",
+    "follow_up": true
+  },
+  {
+    "id": "C005_P2_Q3",
+    "part": 2,
+    "topic": "Photographs",
+    "question": "Do other people in your family like it too?",
+    "follow_up": true
+  },
+  {
+    "id": "C005_P3_Q1",
+    "part": 3,
+    "topic": "Taking photographs",
+    "question": "Why do you think people take photographs?"
+  },
+  {
+    "id": "C005_P3_Q2",
+    "part": 3,
+    "topic": "Taking photographs",
+    "question": "How has the way people take photographs changed since smartphones became common?"
+  },
+  {
+    "id": "C005_P3_Q3",
+    "part": 3,
+    "topic": "Taking photographs",
+    "question": "Do you think people take too many photographs nowadays? Why or why not?"
+  },
+  {
+    "id": "C005_P3_Q4",
+    "part": 3,
+    "topic": "Photographs and memory",
+    "question": "Are printed photographs more valuable than digital ones?"
+  },
+  {
+    "id": "C005_P3_Q5",
+    "part": 3,
+    "topic": "Photographs and memory",
+    "question": "How important are photographs for recording history?"
+  },
+  {
+    "id": "C005_P3_Q6",
+    "part": 3,
+    "topic": "Photographs and memory",
+    "question": "Should newspapers and websites be allowed to publish any photograph they want?"
+  }
+]
