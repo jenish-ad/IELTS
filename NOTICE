@@ -1,0 +1,30 @@
+ielts-speaking
+Licensed under the GNU Affero General Public License, version 3 or later (see LICENSE).
+
+The pronunciation module (ml/phonemes) is a port of OpenPronounce
+  https://github.com/OpenPronounce/OpenPronounce
+  Copyright (c) 2025-2026 Jean-François Lépine
+  AGPL-3.0-or-later
+Its algorithms, features and trained models are OpenPronounce's. Files taken from it
+say so in their header.
+
+Shipped with the code
+
+  CMUdict, the Carnegie Mellon University Pronouncing Dictionary
+  ml/phonemes/src/phonemes/data/cmudict.dict.gz
+  Copyright (C) 1993-2015 Carnegie Mellon University. BSD-style licence,
+  see ml/phonemes/src/phonemes/data/cmudict.LICENSE.
+
+  English models, ml/phonemes/src/phonemes/weights/*.json (from OpenPronounce)
+  Trained on speechocean762 (Zhang et al., 2021), CC BY 4.0,
+  https://www.openslr.org/101/
+
+  ml/phonemes/tests/assets/developer1.flac, a sample recording from OpenPronounce.
+
+Downloaded at run time, not redistributed
+
+  facebook/wav2vec2-lv-60-espeak-cv-ft and facebook/wav2vec2-large-960h,
+  Apache-2.0, from the Hugging Face Hub.
+
+  speechocean762 (training scripts only), CC BY 4.0, from the Hugging Face Hub
+  (mispeech/speechocean762).
