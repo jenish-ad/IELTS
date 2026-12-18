@@ -1,0 +1,13 @@
+# Build context of the server image is the repository root: send only what it needs
+# (never data/, datasets/, caches or the web client).
+*
+!server/pyproject.toml
+!server/uv.lock
+!server/.python-version
+!server/app
+!server/server.py
+!ml/*/pyproject.toml
+!ml/*/README.md
+!ml/*/src
+**/__pycache__
+**/*.pyc
