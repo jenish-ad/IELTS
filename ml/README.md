@@ -1,54 +1,52 @@
-# ml
+# ML modules
 
-The IELTS scoring service. It currently transcribes speaking recordings and measures fluency. It will become a FastAPI job API plus an `arq` worker that scores speaking answers. Writing will follow later.
+Each folder here is one assessment of IELTS Speaking: `phonemes/` (pronunciation) today, then
+`vocabulary/`, `grammar/` and `fluency/`. Modules are independent: adding one never touches another.
 
-Use Python 3.12, uv, and FFmpeg on PATH. `ml/` is a standalone uv project with its own `uv.lock` and `.venv`:
+## The module contract
 
-```powershell
-cd ml
-uv sync
+Every module `ml/<name>/`:
+
+1. **Is its own uv project**, named `ielts-<name>`, with its code in `src/<name>/`. The server installs it as an
+   editable path dependency; running its tests (`uv run pytest` in `ml/<name>/`) gives it its own `.venv`.
+2. **Exposes `load_models()` and `analyze(...) -> dict` from `src/<name>/__init__.py`.**
+   - `load_models(device=None)` loads every model once. The server calls it at startup.
+   - `analyze(...)` takes the input it needs (a 16 kHz mono float32 waveform, a transcript, or both)
+     and returns a JSON-serializable dict. Document its fields in the docstring and in the module README.
+   - It may also expose `models_loaded() -> bool`, which the server's `/api/health` reports.
+3. **Keeps its files in fixed places:**
+   - trained weights in `src/<name>/weights/`, shipped with the package;
+   - training and evaluation scripts in `training/`, with argparse CLIs, writing to `src/<name>/weights/`;
+   - datasets and caches in `data/<name>/` at the repository root (gitignored, only READMEs tracked).
+4. **Has its own `tests/` and `README.md`, and never imports another ML module.** Tests run with
+   `uv run pytest` from the module folder without downloading a model. Tests that need real models are
+   skipped unless an environment variable turns them on.
+
+## Adding a module (example: vocabulary)
+
+```
+ml/vocabulary/
+├── pyproject.toml           # name = "ielts-vocabulary", its own dependencies (xgboost, ...), dev group with pytest
+├── README.md                # what it measures, accuracy, how to retrain
+├── src/vocabulary/
+│   ├── __init__.py          # from .api import analyze, load_models, models_loaded
+│   ├── api.py
+│   └── weights/
+├── training/
+└── tests/
+data/vocabulary/             # raw/ and processed/, gitignored
 ```
 
-To assess a recording of one candidate answer:
+Then wire it in:
 
-```powershell
-uv run python -m ml.pipeline.runner path/to/answer.mp3
-```
+| Where | What |
+|---|---|
+| `server/pyproject.toml` | add `"ielts-vocabulary"` to `dependencies` and `ielts-vocabulary = { path = "../ml/vocabulary", editable = true }` to `[tool.uv.sources]`, then `uv lock` |
+| `server/app/schemas/vocabulary.py` | the Pydantic response model |
+| `server/app/services/vocabulary.py` | `load(device)`, `is_ready()`, `analyze(...)`: a thin adapter that calls `vocabulary.analyze()` and validates the result into the schema |
+| `server/app/routes/vocabulary.py` | `POST /api/vocabulary/analyze`; reuse `app/services/audio.py` for uploads |
+| `server/app/main.py` | one line in `MODULES` (startup loading, health) and one `include_router` |
+| `server/Dockerfile` | copy `ml/vocabulary/pyproject.toml`, `README.md` and `src/`, like `ml/phonemes` |
+| `web-client/src/app/vocabulary/` and `web-client/src/components/vocabulary/` | the page and its components; types in `src/types/vocabulary.ts`, client function in `src/lib/api.ts`, an entry in `ASSESSMENTS` on the home page |
 
-The CLI saves results to `output/<audio-stem>_assessment.json` at the repository root. Pass `--output path/to/result.json` to choose another location. Speech models download on first use. Set `IELTS_MODEL_ARTIFACTS_DIR` to use a cache directory other than `ml/model_artifacts/`.
-
-For a quick transcription-only check:
-
-```powershell
-uv run python -m ml.model_loaders.whisperx path/to/answer.mp3
-```
-
-Recordings for evaluation and calibration live outside this service, in [`../datasets/`](../datasets/). They are not tracked by git and not copied into Docker images.
-
-## Structure
-
-```text
-ml/
-├── src/ml/
-│   ├── config.py                    # Project and model cache paths
-│   ├── schemas/
-│   │   ├── analysis.py              # Transcription and fluency types
-│   │   └── speaking_result.py       # Speaking report type
-│   ├── model_loaders/
-│   │   └── whisperx.py              # Speech model loading and inference
-│   ├── pipeline/
-│   │   ├── runner.py                # Assessment workflow and CLI
-│   │   └── fluency.py               # Metrics from aligned word timings
-│   └── services/
-│       ├── audio.py                 # FFmpeg audio conversion
-│       └── storage.py               # JSON result output
-├── model_artifacts/                 # Downloaded model cache (not tracked)
-└── pyproject.toml                   # Dependencies, including CUDA PyTorch
-```
-
-## Audio-to-result workflow
-
-1. The CLI accepts a local audio path. FFmpeg converts the recording into a temporary 16 kHz mono WAV.
-2. WhisperX transcribes the recording and uses its language-specific alignment model to assign word timings. English uses wav2vec2 by default.
-3. The fluency module calculates speech rate, pauses, fillers, and repetitions from usable word timings. If alignment fails or produces no usable timings, the result still includes the transcript and reports fluency as unavailable.
-4. The runner assembles `transcription`, `fluency`, and `warnings`, then the storage service writes the JSON file.
+Run `uv lock` at the root after adding the package. Nothing in `ml/phonemes/` changes.

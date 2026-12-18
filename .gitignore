@@ -1,79 +1,43 @@
-# Python environments and bytecode
+# Python
 .venv/
-venv/
-env/
 __pycache__/
 *.py[cod]
 *.egg-info/
-.Python
-
-# Python tooling and test output\
-__pycache__
-.ruff_cache/
 .pytest_cache/
+.ruff_cache/
 .mypy_cache/
-.pyright/
-.tox/
-.nox/
 .coverage
-.coverage.*
 htmlcov/
-coverage.xml
 
-# Node.js / Next.js dependencies and generated files
+# Node / Next.js
 node_modules/
 .next/
 out/
-build/
-dist/
-coverage/
 *.tsbuildinfo
 next-env.d.ts
-.vercel/
 
-# Local configuration and secrets (keep templates trackable)
+# Secrets and local settings (templates stay tracked)
 .env
 .env.*
 !.env.example
-!.env.*.example
-!.env.sample
-!.env.template
 
-# Logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
+# Local data
+/data/
+/datasets/
 
-# Docker: Dockerfiles and compose files are tracked; local overrides are not
-docker-compose.override.yml
-compose.override.yaml
-
-# Local recordings, generated transcripts, and downloaded model caches
-input/
-/interview.mp3
-output/
+# Model caches
 .cache/
+huggingface/
+hf-cache/
 
-# Editor and operating system files
+# Logs, editors, OS
+*.log
 .idea/
 .vscode/
 *.swp
-*.swo
-*~
 .DS_Store
 Thumbs.db
 Desktop.ini
+docker-compose.override.yml
 
-demo/
-
-# Datasets live outside the services; only small index files are tracked
-/datasets/**
-!/datasets/*/
-!/datasets/*/test.json
-
-# ml: model weights, fitted artifacts, and local model cache
-/ml/models/
-/ml/artifacts/
-/ml/model_artifacts/
+data
