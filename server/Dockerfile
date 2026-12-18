@@ -14,24 +14,30 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DEVICE=cpu
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg libsndfile1 \
+    && apt-get install -y --no-install-recommends ffmpeg libsndfile1 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
 # Dependencies first, from server/uv.lock (torch comes from the CPU wheel index on Linux),
 # so that a code change does not reinstall them. The ML modules are path dependencies (../ml/*).
 COPY ml/phonemes/pyproject.toml ml/phonemes/README.md /app/ml/phonemes/
+COPY ml/grammar_vocab/pyproject.toml ml/grammar_vocab/README.md /app/ml/grammar_vocab/
 COPY server/pyproject.toml server/uv.lock server/.python-version /app/server/
 WORKDIR /app/server
 RUN uv sync --frozen --no-dev --no-install-project --no-install-local
 
 COPY ml/phonemes/src /app/ml/phonemes/src
+COPY ml/grammar_vocab/src /app/ml/grammar_vocab/src
 COPY server/app /app/server/app
 COPY server/server.py /app/server/
-RUN uv sync --frozen --no-dev
+RUN if [ -f /app/ml/grammar_vocab/src/grammar_vocab/weights/overall_band.json ]; then \
+        uv sync --frozen --no-dev --extra band-prediction; \
+    else \
+        uv sync --frozen --no-dev; \
+    fi
 
 RUN useradd --create-home --uid 1000 app && mkdir -p /models && chown app /models
 USER app

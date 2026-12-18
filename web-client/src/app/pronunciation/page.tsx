@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { Recorder } from "@/components/audio/Recorder";
+import { GrammarVocabularyAssessment } from "@/components/grammar-vocab/Assessment";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
 import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
 import { isProblem, WordList } from "@/components/pronunciation/WordList";
@@ -200,6 +201,11 @@ export default function PronunciationPage() {
       {result && (
         <div className="space-y-6">
           <ScoreSummary result={result} />
+          <GrammarVocabularyAssessment
+            key={`${result.transcribe}-${result.phoneme_error_rate ?? "none"}`}
+            transcript={result.transcribe}
+            pronunciationErrorRate={result.phoneme_error_rate}
+          />
           <Card
             title={result.mode === "read" ? "Your sentence" : "What we heard"}
             description={

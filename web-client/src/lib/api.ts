@@ -1,4 +1,5 @@
 import type { PronunciationResult } from "@/types/pronunciation";
+import type { GrammarVocabularyResult } from "@/types/grammar-vocab";
 
 /** Base URL of the server, baked in at build time. */
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -57,6 +58,23 @@ export function analyzePronunciation(
   const text = expectedText?.trim();
   if (text) form.append("expected_text", text);
   return request<PronunciationResult>("/api/phonemes/analyze", { method: "POST", body: form, signal });
+}
+
+/** Evaluate grammar and vocabulary from a transcript, optionally predicting the overall IELTS band. */
+export function analyzeGrammarVocabulary(
+  transcript: string,
+  pronunciationErrorRate?: number | null,
+  signal?: AbortSignal,
+): Promise<GrammarVocabularyResult> {
+  return request<GrammarVocabularyResult>("/api/grammar-vocab/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      transcript,
+      pronunciation_error_rate: pronunciationErrorRate ?? null,
+    }),
+    signal,
+  });
 }
 
 export interface Health {

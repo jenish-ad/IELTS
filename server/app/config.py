@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     max_audio_seconds: float = 180.0
     #: Load the models at startup. ``false`` loads them on the first request (tests, quick restarts).
     preload_models: bool = True
+    #: Gemini API key for transcript-based grammar and vocabulary evaluation.
+    gemini_api_key: str | None = None
+    #: Gemini model used for the grammar and vocabulary evaluation.
+    gemini_model: str = "gemini-2.5-flash"
 
     @property
     def cors_origin_list(self) -> list[str]:

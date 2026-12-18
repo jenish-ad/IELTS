@@ -11,7 +11,49 @@ URL = "/api/phonemes/analyze"
 def test_health(client):
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "models": {"phonemes": False}}
+    assert response.json() == {"status": "ok", "models": {"phonemes": False, "grammar_vocab": False}}
+
+
+def test_grammar_vocabulary_scores_and_optional_band_prediction(client, settings):
+    settings.gemini_api_key = "test-key"
+    result = {
+        "grammar_score": 6.5,
+        "vocabulary_score": 7.0,
+        "grammar_feedback": "Uses a range of structures.",
+        "vocabulary_feedback": "Uses relevant topic vocabulary.",
+        "grammar_strengths": ["Uses subordinate clauses."],
+        "grammar_improvements": ["Check articles."],
+        "vocabulary_strengths": ["Uses precise words."],
+        "vocabulary_improvements": ["Avoid repetition."],
+        "predicted_band": 6.5,
+        "prediction_unavailable_reason": None,
+    }
+    with mock.patch("app.services.grammar_vocab.grammar_vocab.analyze", return_value=result) as analyze:
+        response = client.post(
+            "/api/grammar-vocab/analyze",
+            json={"transcript": "I have lived here for five years and enjoy the lively culture.",
+                  "pronunciation_error_rate": 0.12},
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["predicted_band"] == 6.5
+    assert analyze.call_args.kwargs["pronunciation_error_rate"] == 0.12
+
+
+def test_grammar_vocabulary_requires_gemini_key(client):
+    response = client.post(
+        "/api/grammar-vocab/analyze",
+        json={"transcript": "I have lived here for five years and enjoy the lively culture."},
+    )
+    assert response.status_code == 503
+
+
+def test_grammar_vocabulary_rejects_negative_phoneme_error_rate(client):
+    response = client.post(
+        "/api/grammar-vocab/analyze",
+        json={"transcript": "I have lived here for five years and enjoy the lively culture.",
+              "pronunciation_error_rate": -0.1},
+    )
+    assert response.status_code == 422
 
 
 def test_models_are_not_loaded_when_preloading_is_off(client):

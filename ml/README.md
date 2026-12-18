@@ -1,7 +1,8 @@
 # ML modules
 
-Each folder here is one assessment of IELTS Speaking: `phonemes/` (pronunciation) today, then
-`vocabulary/`, `grammar/` and `fluency/`. Modules are independent: adding one never touches another.
+Each folder here is one assessment of IELTS Speaking: `phonemes/` (pronunciation) and
+`grammar_vocab/` (Gemini grammar/vocabulary scoring and an optional XGBoost band predictor). Modules are
+independent: adding one never touches another.
 
 ## The module contract
 
@@ -26,9 +27,9 @@ Every module `ml/<name>/`:
 
 ```
 ml/vocabulary/
-├── pyproject.toml           # name = "ielts-vocabulary", its own dependencies (xgboost, ...), dev group with pytest
+├── pyproject.toml           # name = "ielts-<name>", its own dependencies, dev group with pytest
 ├── README.md                # what it measures, accuracy, how to retrain
-├── src/vocabulary/
+├── src/<name>/
 │   ├── __init__.py          # from .api import analyze, load_models, models_loaded
 │   ├── api.py
 │   └── weights/
@@ -41,12 +42,12 @@ Then wire it in:
 
 | Where | What |
 |---|---|
-| `server/pyproject.toml` | add `"ielts-vocabulary"` to `dependencies` and `ielts-vocabulary = { path = "../ml/vocabulary", editable = true }` to `[tool.uv.sources]`, then `uv lock` |
-| `server/app/schemas/vocabulary.py` | the Pydantic response model |
-| `server/app/services/vocabulary.py` | `load(device)`, `is_ready()`, `analyze(...)`: a thin adapter that calls `vocabulary.analyze()` and validates the result into the schema |
-| `server/app/routes/vocabulary.py` | `POST /api/vocabulary/analyze`; reuse `app/services/audio.py` for uploads |
+| `server/pyproject.toml` | add the module dependency and editable path source, then `uv lock` |
+| `server/app/schemas/<name>.py` | the Pydantic request/response model |
+| `server/app/services/<name>.py` | `load(device)`, `is_ready()`, `analyze(...)`: a thin adapter that calls the module and validates the result |
+| `server/app/routes/<name>.py` | the module's API endpoint; reuse `app/services/audio.py` when it needs audio uploads |
 | `server/app/main.py` | one line in `MODULES` (startup loading, health) and one `include_router` |
-| `server/Dockerfile` | copy `ml/vocabulary/pyproject.toml`, `README.md` and `src/`, like `ml/phonemes` |
-| `web-client/src/app/vocabulary/` and `web-client/src/components/vocabulary/` | the page and its components; types in `src/types/vocabulary.ts`, client function in `src/lib/api.ts`, an entry in `ASSESSMENTS` on the home page |
+| `server/Dockerfile` | copy the module's `pyproject.toml`, README and source |
+| `web-client/` | add the assessment UI, types and API client |
 
-Run `uv lock` at the root after adding the package. Nothing in `ml/phonemes/` changes.
+Run `uv lock` from `server/` after adding the package. Nothing in `ml/phonemes/` changes.
