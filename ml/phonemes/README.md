@@ -47,6 +47,13 @@ result = phonemes.analyze(waveform)                     # free speech: no expect
    each part is transcribed, and the transcript stands in for the sentence. A scorer trained for that case
    (`weights/free_scorer_en.json`) also reads the recognizer's pooled hidden states.
 
+   A transcript made elsewhere can replace this step: `analyze(waveform, text, transcript={"text": ...,
+   "words": [{"word", "start", "end"}, ...]})`. Free speech then gets, in each part, the words whose middle falls
+   in it, and a read sentence's `transcribe` and `word_error_rate` come from `text`. The server passes Parakeet's
+   transcript (`ml/parakeet`) and calls `load_models(transcription=False)`, so `wav2vec2-large-960h` is never
+   loaded there. The free scorer was trained on `wav2vec2-large-960h` transcripts; on the recordings tried, its
+   scores moved by under a point with Parakeet's.
+
 The two Wav2Vec2 checkpoints (about 2.4 GB) are downloaded from the Hugging Face Hub on first use. The models in
 `weights/` are plain JSON: scikit-learn trees and networks exported to JSON, read in numpy.
 
@@ -117,6 +124,47 @@ python training/train_free_scorer.py --fit             # -> weights/free_scorer_
 python training/evaluate.py --speechocean test --sample 500
 python training/evaluate.py my_manifest.csv --group-by first_language
 ```
+
+### Fine-tuning the phone recognizer (optional)
+
+`training/train_recognizer.py` fine-tunes `facebook/wav2vec2-lv-60-espeak-cv-ft` on speechocean762 with CTC. The
+target is what the speaker actually said: the canonical phones with the annotated mispronunciations applied.
+The 8% of utterances with an unidentified sound (`<unk>`) have no target and are skipped. Only the top
+`--train-layers` transformer layers (default 8 of 24) are trained, so it fits a 6 GB GPU. Validation uses
+10% of the train speakers; the test split is read only at the end.
+
+```bash
+python training/train_recognizer.py --fit              # about 3 h on a 6 GB laptop GPU (RTX 4050)
+python training/train_recognizer.py --fit --limit 60 --epochs 2 --test-limit 30 --train-layers 2 --batch-size 2  # smoke test
+python training/train_recognizer.py --plots            # redraw the curves from the saved logs
+```
+
+It writes to `data/phonemes/recognizer/`:
+
+- `checkpoint/`: the epoch with the lowest validation PER
+- `history.json`: every logged value
+- `test_scores.npz`: per-phone error scores on the test split, original and fine-tuned
+- `curves/`: seven PNG charts
+
+| Curve | X | Y |
+|---|---|---|
+| `1_loss` | epoch | CTC loss, train vs validation |
+| `2_per` | epoch | phone error rate, train vs validation |
+| `3_f1` | epoch | F1 for mispronounced phones (human phone score < 2, GOP margin as the score), train vs validation |
+| `4_precision_recall` | recall | precision on test, original vs fine-tuned |
+| `5_learning_rate` | step | learning rate (linear warmup, then linear decay) |
+| `6_gradient_norm` | step | gradient norm before clipping |
+| `7_roc` | false positive rate | true positive rate on test, original vs fine-tuned |
+
+Epoch 0 is the original recognizer, before any update. "Train" in the per-epoch curves is a fixed subset of 300
+train utterances, scored the same way as validation (no dropout or masking).
+
+The PR and ROC curves end in a straight segment. About two thirds of the phones have a GOP margin of exactly 0,
+because the expected phone wins on every frame, and no threshold can split that tie.
+
+To use the checkpoint, set `PHONEMES_PHONE_MODEL=data/phonemes/recognizer/checkpoint`. The word model and both
+scorers were trained on the original recognizer's posteriors, so rerun steps 1-3 with that variable set before
+trusting the scores.
 
 Each script also has `--report`, which scores the shipped model on the test split. The missing-word model
 (`weights/word_missing_generic.json`) comes from OpenPronounce as it is. Its training script

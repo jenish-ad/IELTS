@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from app.config import Settings, get_settings
 from app.schemas.phonemes import PhonemeAnalysis
 from app.services import audio
+from app.services import parakeet as parakeet_service
 from app.services import phonemes as phoneme_service
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,9 @@ def analyze(
 ) -> PhonemeAnalysis:
     """Score the pronunciation of ``file``: against ``expected_text`` when given, as free speech otherwise.
 
+    Parakeet transcribes the recording first; the pronunciation analysis uses its transcript
+    and returns it as ``transcript``.
+
     Declared without ``async`` on purpose: FastAPI runs it in a worker thread, so the decoding
     and the models never block the event loop.
     """
@@ -34,7 +38,8 @@ def analyze(
     except audio.AudioError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     try:
-        return phoneme_service.analyze(waveform, expected_text)
+        transcript = parakeet_service.transcribe(waveform)
+        return phoneme_service.analyze(waveform, expected_text, transcript)
     except Exception as e:
         logger.exception("phoneme analysis failed")
         raise HTTPException(status_code=500, detail="the analysis failed") from e

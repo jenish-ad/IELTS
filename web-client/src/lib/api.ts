@@ -45,7 +45,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** Score the pronunciation of a recording: against `expectedText` when given, as free speech otherwise. */
+/**
+ * Score the pronunciation of a recording: against `expectedText` when given, as free speech otherwise.
+ * The result carries Parakeet's transcript, which the analysis is based on.
+ */
 export function analyzePronunciation(
   audio: Blob,
   filename: string,

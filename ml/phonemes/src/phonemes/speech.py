@@ -278,7 +278,7 @@ EXTRA_SPEECH_RATIO = 0.25
 
 
 def compare_audio_with_text(audio_1, text_reference, sampling_rate=SAMPLING_RATE, use_phone_model=True,
-                            lang=DEFAULT_LANGUAGE, prosody=True, transcription=True):
+                            lang=DEFAULT_LANGUAGE, prosody=True, transcription=True, transcript=None):
     """Assess how well ``audio_1`` (16 kHz mono waveform) pronounces ``text_reference``.
 
     The score comes from a model trained on human ratings (see :mod:`phonemes.scorer`):
@@ -290,6 +290,9 @@ def compare_audio_with_text(audio_1, text_reference, sampling_rate=SAMPLING_RATE
     ``transcription=False`` skips the word transcription, hence the second Wav2Vec2
     checkpoint: only the phone recognizer is loaded and run. The trained scores and the word
     reports are the same; ``transcribe`` and ``formula_score`` are ``None``.
+
+    ``transcript`` is a transcription of ``audio_1`` made elsewhere (e.g. by Parakeet): it is used
+    in place of the Wav2Vec2 word transcription, which is then neither loaded nor run.
 
     ``prosody=False`` skips the pitch and energy contours (pYIN is the slowest step
     after the neural models) and leaves ``prosody`` out of the result.
@@ -310,7 +313,9 @@ def compare_audio_with_text(audio_1, text_reference, sampling_rate=SAMPLING_RATE
     """
     lang = get_language(lang).code
 
-    if transcription:
+    if transcript is not None:
+        differences = compare_transcriptions(transcript, text_reference, lang)
+    elif transcription:
         differences = compare_transcriptions(transcribe(audio_1, lang), text_reference, lang)
     else:
         if not use_phone_model or scorer.load_scorer(lang) is None:

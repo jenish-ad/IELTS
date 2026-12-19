@@ -11,7 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
-from app.routes import health, phonemes
+from app.routes import health, parakeet, phonemes
+from app.services import parakeet as parakeet_service
 from app.services import phonemes as phoneme_service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -20,6 +21,7 @@ logger = logging.getLogger("app")
 # One entry per ML module: how to load its models and whether they are loaded.
 MODULES = {
     "phonemes": phoneme_service,
+    "parakeet": parakeet_service,
 }
 
 
@@ -45,6 +47,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(phonemes.router)
+    app.include_router(parakeet.router)
     return app
 
 

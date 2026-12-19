@@ -23,18 +23,22 @@ SAMPLING_RATE = 16000
 _loaded = False
 
 
-def load_models(device=None):
+def load_models(device=None, transcription=True):
     """Load every model once: the two Wav2Vec2 checkpoints, the word models and both scorers.
 
     ``device`` is ``"cpu"``, ``"cuda"``, ``"cuda:1"``, ``"mps"`` or ``None`` / ``"auto"``
     (CUDA when available). The Wav2Vec2 checkpoints are downloaded from the Hugging Face Hub
     on first use (about 2.4 GB, kept in ``$HF_HOME``). Without this call they load on the
     first :func:`analyze`.
+
+    ``transcription=False`` leaves out the Wav2Vec2 word recognizer (about 1.2 GB): for a caller
+    that always gives :func:`analyze` a ``transcript``.
     """
     global _loaded
     set_device(device)
     lang = DEFAULT_LANGUAGE
-    speech._load_models(get_language(lang).asr_model)
+    if transcription:
+        speech._load_models(get_language(lang).asr_model)
     phones._load_model()
     phones.phone_vocab()
     gop.load_model(lang)
@@ -51,11 +55,18 @@ def models_loaded():
     return _loaded
 
 
-def analyze(waveform, expected_text=None):
+def analyze(waveform, expected_text=None, transcript=None):
     """Assess the pronunciation of a 16 kHz mono waveform.
 
     With ``expected_text`` (the sentence the speaker read) the read-sentence path runs; without
-    it (``None`` or blank), the free-speech path. Returns a JSON-serializable dict:
+    it (``None`` or blank), the free-speech path.
+
+    ``transcript`` is what another recognizer (e.g. Parakeet) heard: ``{"text": str, "words":
+    [{"word", "start", "end"}]}``, times in seconds. When given, the Wav2Vec2 word recognizer
+    is not used: free speech is assessed against these words, and a read sentence's
+    ``transcribe`` and ``word_error_rate`` come from ``text``.
+
+    Returns a JSON-serializable dict:
 
     - ``mode``: ``"read"`` or ``"free"``; ``expected_text``: the sentence, ``None`` in free mode;
     - ``score`` and ``scores`` (``total``, ``accuracy``, ``fluency``, ``prosodic``, 0-100);
@@ -75,12 +86,13 @@ def analyze(waveform, expected_text=None):
     if waveform.ndim != 1:
         raise ValueError(f"expected a mono waveform (1-D array), got shape {waveform.shape}")
     if expected_text is not None and expected_text.strip():
-        return _read(waveform, expected_text.strip())
-    return _free(waveform)
+        return _read(waveform, expected_text.strip(), transcript)
+    return _free(waveform, transcript)
 
 
-def _read(waveform, text):
-    result = speech.compare_audio_with_text(waveform, text, SAMPLING_RATE, prosody=False)
+def _read(waveform, text, transcript=None):
+    given = transcript["text"] if transcript is not None else None
+    result = speech.compare_audio_with_text(waveform, text, SAMPLING_RATE, prosody=False, transcript=given)
     differences = result["differences"]
     if "words" in differences:
         words = [_read_word(report) for report in differences["words"]]
@@ -155,8 +167,9 @@ def _rule_words(text, errors):
     return out
 
 
-def _free(waveform):
-    result = free.assess(waveform, SAMPLING_RATE)
+def _free(waveform, transcript=None):
+    words = transcript["words"] if transcript is not None else None
+    result = free.assess(waveform, SAMPLING_RATE, words=words)
     words = [{
         "word": word["word"],
         "position": position,

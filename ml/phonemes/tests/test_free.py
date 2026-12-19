@@ -106,3 +106,30 @@ class TestAssess(unittest.TestCase):
         self.assertFalse(result["reliable"])
         self.assertEqual(len(result["reasons"]), 2)
         self.assertEqual(result["score"], 70.0)
+
+
+class TestGivenWords(unittest.TestCase):
+
+    def test_words_go_to_the_span_holding_their_middle(self):
+        spans = [(0, 32000), (48000, 80000)]
+        words = [{"word": "Hello,", "start": 0.1, "end": 0.5}, {"word": "there", "start": 0.6, "end": 1.2},
+                 {"word": "again.", "start": 3.1, "end": 3.6}]
+        self.assertEqual(free.words_by_segment(words, spans), ["Hello, there", "again."])
+
+    def test_a_word_in_a_pause_goes_to_the_nearest_span(self):
+        spans = [(0, 16000), (64000, 80000)]
+        words = [{"word": "um", "start": 1.1, "end": 1.3}, {"word": "late", "start": 3.5, "end": 3.7}]
+        self.assertEqual(free.words_by_segment(words, spans), ["um", "late"])
+
+    def test_no_span(self):
+        self.assertEqual(free.words_by_segment([{"word": "hi", "start": 0, "end": 0.2}], []), [])
+
+    def test_given_words_replace_the_word_recognizer(self):
+        hello = _recognition(["h", "ə", "l", "oʊ", "w", "ɜː", "l", "d"])
+        words = [{"word": "Hello,", "start": 0.2, "end": 0.8}, {"word": "world.", "start": 1.0, "end": 1.8}]
+        with mock.patch("phonemes.free.speech.transcribe") as transcribe, \
+                mock.patch("phonemes.free.phones.recognize_phones", return_value=hello), \
+                mock.patch.object(free, "segment_features", return_value=None):
+            result = free.assess(_speech(2), words=words)
+        transcribe.assert_not_called()
+        self.assertEqual(result["transcribe"], "hello world")

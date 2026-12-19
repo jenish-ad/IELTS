@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
 import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
 import { isProblem, WordList } from "@/components/pronunciation/WordList";
+import { TranscriptCard } from "@/components/transcript/TranscriptCard";
 import { Card } from "@/components/ui/Card";
 import type { PronunciationResult } from "@/types/pronunciation";
 import type { Question } from "@/types/questions";
@@ -37,8 +38,9 @@ export function PartResult({ question, audioUrl, result, error }: PartResultProp
       {result && (
         <>
           <ScoreSummary result={result} />
+          <TranscriptCard transcript={result.transcript} />
           <Card
-            title="What we heard"
+            title="Word by word"
             description={
               problems
                 ? `${problems} word${problems > 1 ? "s" : ""} to work on. Click a word to see its sounds.`

@@ -1,5 +1,5 @@
 # docker compose up --build   ->  app on http://localhost:3000, API on http://localhost:8000
-# The first start downloads the Wav2Vec2 models (about 2.4 GB) into the hf-cache volume;
+# The first start downloads the Wav2Vec2 phone recognizer and Parakeet (about 3.7 GB) into the hf-cache volume;
 # the server answers once they are loaded (docker compose ps shows it healthy).
 services:
   server:

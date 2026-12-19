@@ -133,3 +133,50 @@ class TestLoadModels(unittest.TestCase):
         for m in mocks:
             m.assert_called_once()
         self.assertTrue(phonemes.models_loaded())
+
+
+class TestGivenTranscript(unittest.TestCase):
+    TRANSCRIPT = {"text": "Hello, world.", "words": [{"word": "Hello,", "start": 0.1, "end": 0.5},
+                                                     {"word": "world.", "start": 0.6, "end": 1.0}]}
+
+    def test_read_path_gets_the_text(self):
+        with mock.patch.object(speech, "compare_audio_with_text", return_value=read_result()) as read:
+            phonemes.analyze(np.zeros(100), "hello world", transcript=self.TRANSCRIPT)
+        self.assertEqual(read.call_args.kwargs["transcript"], "Hello, world.")
+
+    def test_free_path_gets_the_words(self):
+        with mock.patch.object(free, "assess", return_value=free_result()) as spoken:
+            phonemes.analyze(np.zeros(100), transcript=self.TRANSCRIPT)
+        self.assertEqual(spoken.call_args.kwargs["words"], self.TRANSCRIPT["words"])
+
+    def test_without_transcript_nothing_is_given(self):
+        with mock.patch.object(free, "assess", return_value=free_result()) as spoken:
+            phonemes.analyze(np.zeros(100))
+        self.assertIsNone(spoken.call_args.kwargs["words"])
+
+    def test_given_text_replaces_the_word_recognizer(self):
+        with mock.patch.object(speech, "transcribe") as transcribe, \
+                mock.patch.object(speech.phones, "recognize_phones"), \
+                mock.patch.object(speech.phones, "compare_phones",
+                                  return_value=({"errors": [], "words_with_errors": [], "phone_error_rate": 0.0,
+                                                 "expected_phones": [], "heard_phones": [],
+                                                 "heard_phones_confidence": []}, None)):
+            result = speech.compare_audio_with_text(np.zeros(16000, dtype=np.float32), "hello world",
+                                                    prosody=False, transcript="Hello, world.")
+        transcribe.assert_not_called()
+        self.assertEqual(result["transcribe"], "Hello, world.")
+        self.assertEqual(result["differences"]["word_error_rate"], 0.0)
+
+
+class TestLoadWithoutTranscription(unittest.TestCase):
+
+    def test_word_recognizer_is_left_out(self):
+        targets = ["phonemes.api.speech._load_models", "phonemes.api.phones._load_model", "phonemes.api.phones.phone_vocab"]
+        patchers = [mock.patch(t) for t in targets]
+        load_asr, load_phones, _ = [p.start() for p in patchers]
+        for p in patchers:
+            self.addCleanup(p.stop)
+        with mock.patch.object(api, "set_device"):
+            phonemes.load_models(device="cpu", transcription=False)
+        load_asr.assert_not_called()
+        load_phones.assert_called_once()

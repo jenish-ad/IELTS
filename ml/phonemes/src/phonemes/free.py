@@ -3,7 +3,8 @@
 """Assessment of free speech: no expected text, any length.
 
 The recording is cut at its pauses (:func:`phonemes.audio.split_speech`), every
-part is transcribed, and the transcript plays the role of the expected text: its phones
+part is transcribed (or given the words of a transcript made elsewhere, such as
+Parakeet's, by their timestamps), and the transcript plays the role of the expected text: its phones
 are aligned on the phone recognizer's posteriors like a read sentence would be. The
 scores come from a model trained for that situation (``weights/free_scorer_<lang>.json``).
 
@@ -51,16 +52,37 @@ def segment_features(waveform, transcript, recognition, lang=DEFAULT_LANGUAGE, s
     return features, report
 
 
-def segment_results(waveform, sampling_rate=16000, lang=DEFAULT_LANGUAGE, max_segment_seconds=12.0):
+def words_by_segment(words, spans, sampling_rate=16000):
+    """The text of ``words`` falling in each span: ``[str]``, one per ``(start, end)`` span in samples.
+
+    ``words`` are ``{"word", "start", "end"}`` with times in seconds. A word belongs to the span
+    holding its middle, or else to the nearest span, so that no word is lost in a pause.
+    """
+    texts = [[] for _ in spans]
+    if not spans:
+        return []
+    for word in words:
+        middle = (word["start"] + word["end"]) / 2 * sampling_rate
+        distances = [0 if a <= middle <= b else min(abs(middle - a), abs(middle - b)) for a, b in spans]
+        texts[int(np.argmin(distances))].append(word["word"])
+    return [" ".join(text) for text in texts]
+
+
+def segment_results(waveform, sampling_rate=16000, lang=DEFAULT_LANGUAGE, max_segment_seconds=12.0, words=None):
     """Cut ``waveform`` at its pauses and yield ``(start, end, transcript, result)`` per part.
 
     ``start`` and ``end`` are samples, ``result`` the output of :func:`segment_features`
-    or ``None`` when nothing was transcribed or aligned.
+    or ``None`` when nothing was transcribed or aligned. ``words`` (``{"word", "start", "end"}``,
+    seconds) is a transcript made elsewhere: each part gets its words instead of being
+    transcribed by the Wav2Vec2 word recognizer.
     """
     waveform = np.asarray(waveform, dtype=np.float32)
-    for start, end in audio.split_speech(waveform, sampling_rate, max_seconds=max_segment_seconds):
+    spans = audio.split_speech(waveform, sampling_rate, max_seconds=max_segment_seconds)
+    given = words_by_segment(words, spans, sampling_rate) if words is not None else None
+    for i, (start, end) in enumerate(spans):
         piece = waveform[start:end]
-        transcript = " ".join(g2p.words_of(speech.transcribe(piece, lang)))
+        text = given[i] if given is not None else speech.transcribe(piece, lang)
+        transcript = " ".join(g2p.words_of(text))
         result = None
         if transcript.strip():
             recognition = phones.recognize_phones(piece, sampling_rate, lang=lang)
@@ -68,8 +90,10 @@ def segment_results(waveform, sampling_rate=16000, lang=DEFAULT_LANGUAGE, max_se
         yield start, end, transcript, result
 
 
-def assess(waveform, sampling_rate=16000, lang=DEFAULT_LANGUAGE, max_segment_seconds=12.0):
+def assess(waveform, sampling_rate=16000, lang=DEFAULT_LANGUAGE, max_segment_seconds=12.0, words=None):
     """Assess a recording without knowing what the speaker meant to say.
+
+    ``words`` is an optional transcript made elsewhere (see :func:`segment_results`).
 
     Returns a JSON-serializable dict: ``mode`` (``"free"``), ``score`` and ``scores``
     (``total``, ``accuracy``, ``fluency``, ``prosodic`` on 0-100, duration-weighted over the
@@ -82,9 +106,10 @@ def assess(waveform, sampling_rate=16000, lang=DEFAULT_LANGUAGE, max_segment_sec
     lang = get_language(lang).code
     waveform = np.asarray(waveform, dtype=np.float32)
     duration = len(waveform) / sampling_rate
+    given_words = words
     has_model = scorer.load_scorer(lang, "free_scorer") is not None
     segments, words, weights, totals = [], [], [], {target: [] for target in TARGETS}
-    for start, end, transcript, result in segment_results(waveform, sampling_rate, lang, max_segment_seconds):
+    for start, end, transcript, result in segment_results(waveform, sampling_rate, lang, max_segment_seconds, given_words):
         offset = start / sampling_rate
         segment = {"start": round(offset, 3), "end": round(end / sampling_rate, 3), "transcribe": transcript, "scores": None}
         segments.append(segment)

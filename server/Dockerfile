@@ -1,7 +1,7 @@
 # Server image: FastAPI + every ML module, CPU only.
 # Build context is the repository root (see docker-compose.yml):
 #   docker build -f server/Dockerfile -t ielts-server .
-# The Wav2Vec2 models (about 2.4 GB) are downloaded on first start into $HF_HOME:
+# The Wav2Vec2 phone recognizer (about 1.2 GB) and Parakeet (about 2.5 GB) are downloaded on first start into $HF_HOME:
 # mount a volume there so it happens once.
 FROM python:3.11-slim
 
@@ -24,11 +24,13 @@ WORKDIR /app
 # Dependencies first, from server/uv.lock (torch comes from the CPU wheel index on Linux),
 # so that a code change does not reinstall them. The ML modules are path dependencies (../ml/*).
 COPY ml/phonemes/pyproject.toml ml/phonemes/README.md /app/ml/phonemes/
+COPY ml/parakeet/pyproject.toml ml/parakeet/README.md /app/ml/parakeet/
 COPY server/pyproject.toml server/uv.lock server/.python-version /app/server/
 WORKDIR /app/server
 RUN uv sync --frozen --no-dev --no-install-project --no-install-local
 
 COPY ml/phonemes/src /app/ml/phonemes/src
+COPY ml/parakeet/src /app/ml/parakeet/src
 COPY server/app /app/server/app
 COPY server/server.py /app/server/
 RUN uv sync --frozen --no-dev

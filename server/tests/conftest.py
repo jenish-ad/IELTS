@@ -63,6 +63,17 @@ def free_result():
     }
 
 
+def transcript():
+    """What parakeet.analyze returns."""
+    return {
+        "text": "Hello, world.",
+        "words": [{"word": "Hello,", "start": 0.08, "end": 0.48, "confidence": 0.97},
+                  {"word": "world.", "start": 0.56, "end": 0.96, "confidence": 0.91}],
+        "duration": 1.0,
+        "model": "nemo-parakeet-tdt-0.6b-v2",
+    }
+
+
 @pytest.fixture
 def settings():
     return Settings(_env_file=None, preload_models=False)

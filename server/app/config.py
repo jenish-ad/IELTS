@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     #: Interface and port ``server.py`` listens on.
     host: str = "127.0.0.1"
     port: int = 8000
-    #: Torch device of the ML models: ``auto`` (CUDA when available), ``cpu``, ``cuda``, ``cuda:1``, ``mps``.
+    #: Device of the ML models (torch for phonemes, ONNX Runtime for parakeet): ``auto`` (CUDA when available), ``cpu``, ``cuda``, ``cuda:1``, ``mps``.
     device: str = "auto"
     #: Origins allowed to call the API from a browser, comma-separated.
     cors_origins: str = "http://localhost:3000"

@@ -1,7 +1,7 @@
 # ML modules
 
-Each folder here is one assessment of IELTS Speaking: `phonemes/` (pronunciation) today, then
-`vocabulary/`, `grammar/` and `fluency/`. Modules are independent: adding one never touches another.
+Each folder here is one assessment of IELTS Speaking: `phonemes/` (pronunciation) and `parakeet/`
+(the transcript, with word timestamps) today, then `vocabulary/`, `grammar/` and `fluency/`. Modules are independent: adding one never touches another.
 
 ## The module contract
 

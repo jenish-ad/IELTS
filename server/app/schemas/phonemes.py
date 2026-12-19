@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.parakeet import Transcript
+
 
 class Scores(BaseModel):
     """0-100, ten times the raters' 0-10 scale: a good learner reading sits around 80."""
@@ -81,7 +83,7 @@ class PhonemeAnalysis(BaseModel):
     expected_text: str | None
     score: float | None = Field(description="0-100, the total of scores")
     scores: Scores | None
-    transcribe: str = Field(description="what the word recognizer heard")
+    transcribe: str = Field(description="what the word recognizer (Parakeet) heard")
     language: str
     duration: float = Field(description="seconds")
     words: list[WordResult]
@@ -96,3 +98,4 @@ class PhonemeAnalysis(BaseModel):
     audio_quality: AudioQuality
     reliable: bool = Field(description="false: the scores are returned but should not be shown as they are")
     reasons: list[str]
+    transcript: Transcript = Field(description="Parakeet's transcript, with word timestamps, that the analysis used")

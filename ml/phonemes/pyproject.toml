@@ -17,10 +17,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Only the training scripts need these: speechocean762 comes as parquet from the Hugging Face Hub.
+# Only the training scripts need these: speechocean762 comes as parquet from the Hugging Face Hub,
+# matplotlib draws the recognizer's training curves.
 training = [
     "pyarrow>=15",
     "huggingface-hub>=0.23",
+    "matplotlib>=3.8",
 ]
 
 [tool.uv.sources]

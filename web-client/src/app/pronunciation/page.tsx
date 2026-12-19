@@ -7,6 +7,7 @@ import { Recorder } from "@/components/audio/Recorder";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
 import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
 import { isProblem, WordList } from "@/components/pronunciation/WordList";
+import { TranscriptCard } from "@/components/transcript/TranscriptCard";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { Recording } from "@/hooks/useRecorder";
@@ -200,8 +201,9 @@ export default function PronunciationPage() {
       {result && (
         <div className="space-y-6">
           <ScoreSummary result={result} />
+          <TranscriptCard transcript={result.transcript} />
           <Card
-            title={result.mode === "read" ? "Your sentence" : "What we heard"}
+            title={result.mode === "read" ? "Your sentence" : "Word by word"}
             description={
               problems
                 ? `${problems} word${problems > 1 ? "s" : ""} to work on. Click a word to compare the expected and heard sounds.`
@@ -209,14 +211,7 @@ export default function PronunciationPage() {
             }
           >
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-              <div className="space-y-4">
-                <WordList words={result.words} selected={selected} onSelect={setSelected} />
-                {result.mode === "read" && result.transcribe && (
-                  <p className="text-sm text-slate-500">
-                    Transcript: <span className="text-slate-700">{result.transcribe.toLowerCase()}</span>
-                  </p>
-                )}
-              </div>
+              <WordList words={result.words} selected={selected} onSelect={setSelected} />
               <div className="rounded-lg border border-slate-200 p-4">
                 {selectedWord ? (
                   <PhoneDetail word={selectedWord} />

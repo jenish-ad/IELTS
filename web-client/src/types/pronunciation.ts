@@ -1,3 +1,5 @@
+import type { Transcript } from "@/types/transcript";
+
 // Mirrors server/app/schemas/phonemes.py (response of POST /api/phonemes/analyze). Keep the two in step.
 
 export interface Scores {
@@ -79,7 +81,7 @@ export interface PronunciationResult {
   expected_text: string | null;
   score: number | null;
   scores: Scores | null;
-  /** What the word recognizer heard. */
+  /** What the word recognizer (Parakeet) heard. */
   transcribe: string;
   language: string;
   duration: number;
@@ -98,4 +100,6 @@ export interface PronunciationResult {
   /** False: the scores are returned but should not be shown as they are. */
   reliable: boolean;
   reasons: string[];
+  /** Parakeet's transcript, with word timestamps, that the analysis used. */
+  transcript: Transcript;
 }
