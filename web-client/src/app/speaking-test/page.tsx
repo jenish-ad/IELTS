@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Recorder } from "@/components/audio/Recorder";
+import { languageErrorMessage, TenScore } from "@/components/language/LanguageGrade";
 import { PartResult } from "@/components/speaking-test/PartResult";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ScoreRing } from "@/components/ui/ScoreRing";
 import type { Recording } from "@/hooks/useRecorder";
-import { analyzePronunciation, ApiError } from "@/lib/api";
+import { analyzePronunciation, ApiError, analyzeLanguage } from "@/lib/api";
 import { loadQuestionSet, PARTS, pickTest } from "@/lib/questions";
+import type { Grading, LanguageResult } from "@/types/language";
 import type { PronunciationResult, Scores } from "@/types/pronunciation";
 import type { Question, SpeakingPart } from "@/types/questions";
 
@@ -42,12 +44,19 @@ type PerPart<T> = Record<SpeakingPart, T>;
 const EMPTY_RECORDINGS: PerPart<Recording | null> = { 1: null, 2: null, 3: null };
 const EMPTY_URLS: PerPart<string | null> = { 1: null, 2: null, 3: null };
 const PENDING: PerPart<Analysis> = { 1: { status: "pending" }, 2: { status: "pending" }, 3: { status: "pending" } };
+const PENDING_GRADES: PerPart<Grading> = { 1: { status: "pending" }, 2: { status: "pending" }, 3: { status: "pending" } };
 
 function messageOf(error: unknown): string {
   if (error instanceof ApiError) {
     return error.status === 0 ? `${error.message}. Is the server running?` : `The analysis failed: ${error.message}.`;
   }
   return "The analysis failed. Please try again.";
+}
+
+/** Mean of a criterion over the graded parts; null when none was. */
+function averageGrade(grades: LanguageResult[], key: "vocabulary" | "grammar"): number | null {
+  if (grades.length === 0) return null;
+  return grades.reduce((sum, g) => sum + g[key].score, 0) / grades.length;
 }
 
 function clock(seconds: number): string {
@@ -135,6 +144,7 @@ export default function SpeakingTestPage() {
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
   const [recordings, setRecordings] = useState<PerPart<Recording | null>>(EMPTY_RECORDINGS);
   const [analyses, setAnalyses] = useState<PerPart<Analysis>>(PENDING);
+  const [grades, setGrades] = useState<PerPart<Grading>>(PENDING_GRADES);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -185,29 +195,52 @@ export default function SpeakingTestPage() {
     if (newQuestions) setTest(pickTest(questions));
     setRecordings(EMPTY_RECORDINGS);
     setAnalyses(PENDING);
+    setGrades(PENDING_GRADES);
     setStage({ kind: "intro" });
   }
 
-  /** Analyses the three answers one after another (the models are shared), then shows the results. */
+  /** Grades the vocabulary and grammar of one answer in the background; the results show it when it arrives. */
+  function grade(part: SpeakingPart, transcript: string, signal: AbortSignal) {
+    if (!transcript.trim()) {
+      setGrades((current) => ({ ...current, [part]: { status: "failed", message: "No speech was recognized to grade." } }));
+      return;
+    }
+    setGrades((current) => ({ ...current, [part]: { status: "running" } }));
+    analyzeLanguage(transcript, test?.[part].question, signal)
+      .then((result) => setGrades((current) => ({ ...current, [part]: { status: "done", grade: result } })))
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setGrades((current) => ({ ...current, [part]: { status: "failed", message: languageErrorMessage(error) } }));
+      });
+  }
+
+  /**
+   * Analyses the pronunciation of the three answers one after another (the models are shared), then shows the
+   * results. Each answer's vocabulary and grammar are graded from its transcript as soon as it is ready.
+   */
   async function analyseAll() {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setAnalyses(PENDING);
+    setGrades(PENDING_GRADES);
     setStage({ kind: "analysing" });
     for (const part of PARTS) {
       const recording = recordings[part];
       if (!recording) {
         setAnalyses((current) => ({ ...current, [part]: { status: "failed", message: "No answer was recorded." } }));
+        setGrades((current) => ({ ...current, [part]: { status: "failed", message: "No answer was recorded." } }));
         continue;
       }
       setAnalyses((current) => ({ ...current, [part]: { status: "running" } }));
       try {
         const result = await analyzePronunciation(recording.blob, recording.filename, undefined, controller.signal);
         setAnalyses((current) => ({ ...current, [part]: { status: "done", result } }));
+        grade(part, result.transcript.text, controller.signal);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setAnalyses((current) => ({ ...current, [part]: { status: "failed", message: messageOf(error) } }));
+        setGrades((current) => ({ ...current, [part]: { status: "failed", message: "No transcript to grade." } }));
       }
     }
     if (abortRef.current === controller) setStage({ kind: "results" });
@@ -220,8 +253,8 @@ export default function SpeakingTestPage() {
       </Link>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Speaking test</h1>
       <p className="mt-1 max-w-2xl text-slate-600">
-        One question from each part of the IELTS Speaking test. Record your answers, then get your pronunciation
-        analysed for all three at once.
+        One question from each part of the IELTS Speaking test. Record your answers, then get your pronunciation,
+        vocabulary and grammar assessed for all three at once.
       </p>
     </div>
   );
@@ -362,6 +395,9 @@ export default function SpeakingTestPage() {
   const overall = averageScores(done);
   const unreliable = done.filter((r) => !r.reliable).length;
   const failed = PARTS.filter((part) => analyses[part].status === "failed");
+  const graded = PARTS.flatMap((part) => (grades[part].status === "done" ? [grades[part].grade] : []));
+  const grading = PARTS.some((part) => grades[part].status === "running");
+  const gradingFailed = PARTS.flatMap((part) => (grades[part].status === "failed" ? [grades[part].message] : []));
 
   return (
     <div className="space-y-8">
@@ -420,6 +456,36 @@ export default function SpeakingTestPage() {
         </p>
       </Card>
 
+      <Card
+        title="Vocabulary and grammar"
+        description={
+          graded.length > 0
+            ? `Out of 10, the average of the ${graded.length === 3 ? "three" : graded.length} part${graded.length === 1 ? "" : "s"} graded from your transcripts.`
+            : "Out of 10, graded from your transcripts."
+        }
+      >
+        <div className="flex flex-wrap items-center gap-x-12 gap-y-4">
+          <div>
+            <p className="text-sm font-medium text-slate-600">Vocabulary</p>
+            <TenScore value={averageGrade(graded, "vocabulary")} className="text-4xl" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-slate-600">Grammar</p>
+            <TenScore value={averageGrade(graded, "grammar")} className="text-4xl" />
+          </div>
+          {grading && (
+            <p className="flex items-center gap-2 text-sm text-slate-500">
+              <Spinner className="text-slate-400" /> Grading…
+            </p>
+          )}
+        </div>
+        {!grading && gradingFailed.length > 0 && (
+          <p className="mt-4 text-sm text-amber-800">
+            {gradingFailed.length === 3 ? gradingFailed[0] : `${gradingFailed.length} part${gradingFailed.length > 1 ? "s" : ""} could not be graded: see below.`}
+          </p>
+        )}
+      </Card>
+
       {PARTS.map((part) => {
         const analysis = analyses[part];
         return (
@@ -429,6 +495,7 @@ export default function SpeakingTestPage() {
             audioUrl={audioUrls[part]}
             result={analysis.status === "done" ? analysis.result : null}
             error={analysis.status === "failed" ? analysis.message : null}
+            grading={grades[part]}
           />
         );
       })}

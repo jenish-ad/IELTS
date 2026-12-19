@@ -3,7 +3,7 @@
 Next.js 15 (App Router, TypeScript strict, Tailwind). Pages: `/` (the assessments) and `/pronunciation`.
 
 ```bash
-cp .env.example .env.local   # NEXT_PUBLIC_API_URL, default http://localhost:8000
+cp ../.env.example ../.env   # once, at the repository root (shared with the server): NEXT_PUBLIC_API_URL
 npm install
 npm run dev                  # http://localhost:3000
 npm run lint && npm run build

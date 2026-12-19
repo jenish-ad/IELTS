@@ -25,12 +25,14 @@ WORKDIR /app
 # so that a code change does not reinstall them. The ML modules are path dependencies (../ml/*).
 COPY ml/phonemes/pyproject.toml ml/phonemes/README.md /app/ml/phonemes/
 COPY ml/parakeet/pyproject.toml ml/parakeet/README.md /app/ml/parakeet/
+COPY ml/language/pyproject.toml ml/language/README.md /app/ml/language/
 COPY server/pyproject.toml server/uv.lock server/.python-version /app/server/
 WORKDIR /app/server
 RUN uv sync --frozen --no-dev --no-install-project --no-install-local
 
 COPY ml/phonemes/src /app/ml/phonemes/src
 COPY ml/parakeet/src /app/ml/parakeet/src
+COPY ml/language/src /app/ml/language/src
 COPY server/app /app/server/app
 COPY server/server.py /app/server/
 RUN uv sync --frozen --no-dev

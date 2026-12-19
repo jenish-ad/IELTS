@@ -19,7 +19,7 @@ def parakeet():
 def test_health(client):
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "models": {"phonemes": False, "parakeet": False}}
+    assert response.json() == {"status": "ok", "models": {"phonemes": False, "parakeet": False, "language": False}}
 
 
 def test_models_are_not_loaded_when_preloading_is_off(client):

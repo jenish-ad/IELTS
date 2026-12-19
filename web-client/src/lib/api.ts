@@ -1,3 +1,4 @@
+import type { LanguageResult } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
 
 /** Base URL of the server, baked in at build time. */
@@ -60,6 +61,20 @@ export function analyzePronunciation(
   const text = expectedText?.trim();
   if (text) form.append("expected_text", text);
   return request<PronunciationResult>("/api/phonemes/analyze", { method: "POST", body: form, signal });
+}
+
+/** Vocabulary and grammar of a transcript, scored 0-10 each by Gemini on the server. */
+export function analyzeLanguage(
+  transcript: string,
+  question?: string,
+  signal?: AbortSignal,
+): Promise<LanguageResult> {
+  return request<LanguageResult>("/api/language/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript, question: question ?? null }),
+    signal,
+  });
 }
 
 export interface Health {

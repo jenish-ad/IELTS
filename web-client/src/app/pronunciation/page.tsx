@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { Recorder } from "@/components/audio/Recorder";
+import { LanguageGrade, languageErrorMessage } from "@/components/language/LanguageGrade";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
 import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
 import { isProblem, WordList } from "@/components/pronunciation/WordList";
@@ -11,7 +12,8 @@ import { TranscriptCard } from "@/components/transcript/TranscriptCard";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { Recording } from "@/hooks/useRecorder";
-import { analyzePronunciation, ApiError } from "@/lib/api";
+import { analyzeLanguage, analyzePronunciation, ApiError } from "@/lib/api";
+import type { Grading } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
 
 const ACCEPTED = [".webm", ".wav", ".mp3", ".m4a"];
@@ -45,6 +47,8 @@ export default function PronunciationPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PronunciationResult | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  /** Vocabulary and grammar: free speech only (read aloud, the words are the given sentence's, not the speaker's). */
+  const [grading, setGrading] = useState<Grading | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -97,16 +101,33 @@ export default function PronunciationPage() {
     setError(null);
     setResult(null);
     setSelected(null);
+    setGrading(null);
     try {
       const analysis = await analyzePronunciation(clip.blob, clip.filename, text, controller.signal);
       setResult(analysis);
       setSelected(analysis.words.find(isProblem)?.position ?? null);
+      if (analysis.mode === "free") gradeLanguage(analysis.transcript.text, controller.signal);
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") return;
       setError(messageOf(caught));
     } finally {
       if (abortRef.current === controller) setLoading(false);
     }
+  }
+
+  /** Grades the vocabulary and grammar of a free-speech transcript in the background. */
+  function gradeLanguage(transcript: string, signal: AbortSignal) {
+    if (!transcript.trim()) {
+      setGrading({ status: "failed", message: "No speech was recognized to grade." });
+      return;
+    }
+    setGrading({ status: "running" });
+    analyzeLanguage(transcript, undefined, signal)
+      .then((grade) => setGrading({ status: "done", grade }))
+      .catch((caught: unknown) => {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setGrading({ status: "failed", message: languageErrorMessage(caught) });
+      });
   }
 
   const selectedWord = result?.words.find((word) => word.position === selected) ?? null;
@@ -121,7 +142,8 @@ export default function PronunciationPage() {
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Pronunciation</h1>
         <p className="mt-1 max-w-2xl text-slate-600">
           Record yourself or upload a clip. Type the sentence you read to have every word checked against it, or leave it
-          empty to assess free speech, such as an answer to a Part 2 cue card.
+          empty to assess free speech, such as an answer to a Part 2 cue card: free speech also gets its vocabulary and
+          grammar scored.
         </p>
       </div>
 
@@ -202,6 +224,13 @@ export default function PronunciationPage() {
         <div className="space-y-6">
           <ScoreSummary result={result} />
           <TranscriptCard transcript={result.transcript} />
+          {grading && (
+            <LanguageGrade
+              grade={grading.status === "done" ? grading.grade : null}
+              loading={grading.status === "pending" || grading.status === "running"}
+              error={grading.status === "failed" ? grading.message : null}
+            />
+          )}
           <Card
             title={result.mode === "read" ? "Your sentence" : "Word by word"}
             description={

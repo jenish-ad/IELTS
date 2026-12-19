@@ -11,6 +11,9 @@ services:
     environment:
       DEVICE: cpu
       CORS_ORIGINS: http://localhost:3000
+      # From the root .env, which docker compose reads by itself
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     volumes:
       - hf-cache:/models
     restart: unless-stopped

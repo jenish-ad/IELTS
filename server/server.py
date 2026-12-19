@@ -1,6 +1,6 @@
 """Start the API server, from this folder: ``uv run server.py`` (add ``--reload`` while developing).
 
-Host, port and the rest come from the environment or ``.env`` (see ``.env.example``); the flags override them.
+Host, port and the rest come from the environment or the root ``.env`` (see ``../.env.example``); the flags override them.
 """
 
 import argparse

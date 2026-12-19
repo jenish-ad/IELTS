@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 
+import { LanguageGrade } from "@/components/language/LanguageGrade";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
 import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
 import { isProblem, WordList } from "@/components/pronunciation/WordList";
 import { TranscriptCard } from "@/components/transcript/TranscriptCard";
 import { Card } from "@/components/ui/Card";
+import type { Grading } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
 import type { Question } from "@/types/questions";
 
@@ -15,10 +17,11 @@ interface PartResultProps {
   audioUrl: string | null;
   result: PronunciationResult | null;
   error: string | null;
+  grading: Grading;
 }
 
-/** The analysis of one part: the question, the answer to replay, its scores and its words. */
-export function PartResult({ question, audioUrl, result, error }: PartResultProps) {
+/** The analysis of one part: the question, the answer to replay, its scores, its words and its language. */
+export function PartResult({ question, audioUrl, result, error, grading }: PartResultProps) {
   const [selected, setSelected] = useState<number | null>(() => result?.words.find(isProblem)?.position ?? null);
   const selectedWord = result?.words.find((word) => word.position === selected) ?? null;
   const problems = result ? result.words.filter(isProblem).length : 0;
@@ -39,6 +42,11 @@ export function PartResult({ question, audioUrl, result, error }: PartResultProp
         <>
           <ScoreSummary result={result} />
           <TranscriptCard transcript={result.transcript} />
+          <LanguageGrade
+            grade={grading.status === "done" ? grading.grade : null}
+            loading={grading.status === "pending" || grading.status === "running"}
+            error={grading.status === "failed" ? grading.message : null}
+          />
           <Card
             title="Word by word"
             description={
