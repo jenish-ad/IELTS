@@ -63,6 +63,23 @@ def test_module_failure_is_a_502(client, ready, error):
     assert response.json() == {"detail": "the grading service failed"}
 
 
+class GeminiError(Exception):
+    def __init__(self, code):
+        super().__init__(f"{code} from Gemini")
+        self.code = code
+
+
+@pytest.mark.parametrize("code, detail", [
+    (503, "Gemini is overloaded right now, try again in a minute"),
+    (429, "every Gemini API key is out of quota, try again later"),
+])
+def test_gemini_errors_say_what_happened(client, ready, code, detail):
+    with mock.patch(ANALYZE, side_effect=GeminiError(code)):
+        response = client.post(URL, json={"transcript": "Hello there."})
+    assert response.status_code == 502
+    assert response.json() == {"detail": detail}
+
+
 def test_invalid_result_is_a_502(client, ready):
     result = language_result()
     result["grammar"]["score"] = 11
@@ -75,7 +92,14 @@ def test_load_passes_the_settings():
     with mock.patch("app.services.language.get_settings", return_value=settings), \
             mock.patch.object(language, "load_models") as load:
         language_service.load("cpu")
-    load.assert_called_once_with(device="cpu", api_key="key", model="gemini-test", timeout_seconds=5)
+    load.assert_called_once_with(device="cpu", api_key=["key"], model="gemini-test", timeout_seconds=5)
+
+
+def test_numbered_keys_follow_the_first(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY_3", "key-3")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "key-2, key-1")
+    settings = Settings(_env_file=None, gemini_api_key="key-1")
+    assert settings.gemini_api_keys == ["key-1", "key-2", "key-3"]
 
 
 def test_load_without_a_key_does_nothing():

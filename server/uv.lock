@@ -771,6 +771,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "matplotlib", marker = "extra == 'training'", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "scikit-learn", marker = "extra == 'training'", specifier = ">=1.5" },
     { name = "xgboost", specifier = ">=2.1" },

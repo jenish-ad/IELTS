@@ -8,9 +8,10 @@ Runs in an environment with the language module (this module never imports it it
 Every answer of at least ``--min-seconds`` is graded from its Parakeet transcript
 (``data/fluency/transcripts.jsonl``), with the examiner's question from the candidate's ``turns.csv`` and
 WhisperX ``transcript.json``, as the server grades a speaking-test answer. Needs ``GEMINI_API_KEY`` (read from
-the root ``.env`` when not set) and costs one Gemini call per answer (about a thousand).
+the root ``.env`` when not set) and costs one Gemini call per answer (about a thousand). ``GEMINI_API_KEY_2``,
+``_3``, ... are used too: when one key's quota runs out, grading goes on with the next.
 
-With ``--shard i/n`` and ``--key-env``, n processes with n API keys share the answers; each writes
+Alternatively, with ``--shard i/n`` and ``--key-env``, n processes with one API key each share the answers; each writes
 ``language.<i>.jsonl``, and build_dataset.py reads them all.
 
 Output: ``data/band/language.jsonl``, one line per clip: ``clip``, ``question``, ``vocabulary`` and
@@ -81,7 +82,8 @@ def main() -> None:
     parser.add_argument("--rpm", type=float, default=14, help="most calls a minute (Gemini free tier: 15)")
     parser.add_argument("--retries", type=int, default=5)
     parser.add_argument("--limit", type=int, default=None, help="only N clips (a smoke test)")
-    parser.add_argument("--key-env", default="GEMINI_API_KEY", help="environment (or .env) variable with the API key")
+    parser.add_argument("--key-env", default=None, help="environment (or .env) variable with the only API key to use; "
+                        "default: GEMINI_API_KEY, then GEMINI_API_KEY_2, _3, ... when one's quota runs out")
     parser.add_argument("--shard", default="0/1", help="i/n: grade only every n-th answer, starting at the i-th, "
                         "to run n processes with n keys (each from its own Google Cloud project)")
     args = parser.parse_args()
@@ -104,10 +106,10 @@ def main() -> None:
         todo = todo[:args.limit]
     print(f"{len(todo)} answers to grade ({len(done)} done), {sum(a['clip'] in asked for a in todo)} with their question",
           flush=True)
-    api_key = os.environ.get(args.key_env)
-    if not api_key:
-        sys.exit(f"{args.key_env} is not set (in the environment or the root .env)")
-    language.load_models(api_key=api_key)
+    keys = [os.environ.get(args.key_env)] if args.key_env else language.api_keys_from()
+    if not any(keys):
+        sys.exit(f"{args.key_env or 'GEMINI_API_KEY'} is not set (in the environment or the root .env)")
+    language.load_models(api_key=keys)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     lock, counter, failed = threading.Lock(), [0], []

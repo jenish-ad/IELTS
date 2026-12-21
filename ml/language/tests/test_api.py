@@ -24,32 +24,80 @@ def answer(**grammar):
     })
 
 
-class FakeClient:
-    """Answers every request with ``text`` and remembers the requests."""
+class QuotaError(Exception):
+    """Like ``google.genai.errors.ClientError`` for HTTP 429."""
 
-    def __init__(self, text):
+    code = 429
+
+
+class BusyError(Exception):
+    """Like ``google.genai.errors.ServerError`` for HTTP 503 ("high demand")."""
+
+    code = 503
+
+
+class FlakyClient:
+    """Raises each of ``errors`` once, then answers."""
+
+    def __init__(self, *errors):
+        self.calls = 0
+        self.errors = list(errors)
+        self.models = SimpleNamespace(generate_content=self.generate_content)
+
+    def generate_content(self, **kwargs):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return SimpleNamespace(text=answer())
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    monkeypatch.setattr(api, "RETRY_DELAYS", (0, 0, 0))
+
+
+class FakeClient:
+    """Answers every request with ``text`` (or raises ``error``) and remembers the requests."""
+
+    def __init__(self, text, error=None):
         self.calls = []
         self.models = SimpleNamespace(generate_content=self.generate_content)
         self.text = text
+        self.error = error
 
     def generate_content(self, **kwargs):
         self.calls.append(kwargs)
+        if self.error:
+            raise self.error
         return SimpleNamespace(text=self.text)
 
 
 @pytest.fixture
 def fake_client():
     client = FakeClient(answer())
-    with mock.patch.object(api, "_client", client), mock.patch.object(api, "_model_name", "fake-gemini"):
+    with mock.patch.object(api, "_clients", [client]), mock.patch.object(api, "_current", 0), \
+            mock.patch.object(api, "_model_name", "fake-gemini"):
         yield client
+
+
+@pytest.fixture
+def fake_clients(monkeypatch):
+    """Three keys: the first one's quota has run out."""
+    clients = [FakeClient(answer(), error=QuotaError("quota")), FakeClient(answer()), FakeClient(answer())]
+    monkeypatch.setattr(api, "_clients", clients)
+    monkeypatch.setattr(api, "_current", 0)
+    monkeypatch.setattr(api, "_model_name", "fake-gemini")
+    return clients
 
 
 @pytest.fixture
 def no_client(monkeypatch):
     """No client set up and no Gemini settings in the environment."""
-    for name in (api.API_KEY_ENV, api.MODEL_ENV, api.TIMEOUT_ENV):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(api, "_client", None)
+    for name in list(os.environ):
+        if name in (api.API_KEY_ENV, api.MODEL_ENV, api.TIMEOUT_ENV) or api.EXTRA_KEY_ENV.match(name):
+            monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(api, "_clients", [])
+    monkeypatch.setattr(api, "_current", 0)
     monkeypatch.setattr(api, "_model_name", None)
 
 
@@ -108,6 +156,79 @@ def test_load_models_from_the_environment(no_client, monkeypatch):
     monkeypatch.setenv(api.API_KEY_ENV, "test-key")
     language.load_models()
     assert api._model_name == api.DEFAULT_MODEL
+
+
+def test_load_models_with_several_keys(no_client):
+    language.load_models(api_key=["key-1", " key-2 ", "", "key-1"])
+    assert len(api._clients) == 2
+
+
+def test_load_models_from_numbered_keys(no_client, monkeypatch):
+    monkeypatch.setenv(api.API_KEY_ENV, "key-1")
+    monkeypatch.setenv("GEMINI_API_KEY_3", "key-3")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "key-2")
+    language.load_models()
+    assert len(api._clients) == 3
+
+
+def test_api_keys_from():
+    environ = {"GEMINI_API_KEY_10": "j", "GEMINI_API_KEY": "a, b", "GEMINI_API_KEY_2": "c", "GEMINI_API_KEY_3": "",
+               "GEMINI_API_KEY_X": "no", "OTHER": "no", "GEMINI_API_KEY_4": "a"}
+    assert language.api_keys_from(environ) == ["a", "b", "c", "j"]
+    assert language.api_keys_from({}) == []
+
+
+def test_a_used_up_key_moves_to_the_next(fake_clients):
+    first, second, third = fake_clients
+    assert language.analyze("Hello there.")["vocabulary"]["score"] == 6
+    assert (len(first.calls), len(second.calls), len(third.calls)) == (1, 1, 0)
+    language.analyze("Hello again.")  # later requests start with the key that worked
+    assert (len(first.calls), len(second.calls), len(third.calls)) == (1, 2, 0)
+
+
+def test_every_key_used_up_raises_the_last_error(fake_clients):
+    for client in fake_clients:
+        client.error = QuotaError("quota")
+    with pytest.raises(QuotaError):
+        language.analyze("Hello there.")
+    assert [len(c.calls) for c in fake_clients] == [1, 1, 1]
+
+
+def test_other_errors_do_not_move_to_the_next_key(fake_clients):
+    fake_clients[0].error = TimeoutError("slow")
+    with pytest.raises(TimeoutError):
+        language.analyze("Hello there.")
+    assert [len(c.calls) for c in fake_clients] == [1, 0, 0]
+    assert api._current == 0
+
+
+def test_a_busy_model_is_asked_again(no_wait, monkeypatch):
+    client = FlakyClient(BusyError("high demand"), BusyError("high demand"))
+    monkeypatch.setattr(api, "_clients", [client])
+    monkeypatch.setattr(api, "_current", 0)
+    monkeypatch.setattr(api, "_model_name", "fake-gemini")
+    assert language.analyze("Hello there.")["grammar"]["score"] == 7
+    assert client.calls == 3
+
+
+def test_a_model_busy_too_long_raises(no_wait, monkeypatch):
+    client = FlakyClient(*[BusyError("high demand")] * 4)
+    monkeypatch.setattr(api, "_clients", [client])
+    monkeypatch.setattr(api, "_current", 0)
+    monkeypatch.setattr(api, "_model_name", "fake-gemini")
+    with pytest.raises(BusyError):
+        language.analyze("Hello there.")
+    assert client.calls == 1 + len(api.RETRY_DELAYS)
+
+
+def test_errors_that_are_not_temporary_are_not_retried(no_wait, monkeypatch):
+    client = FlakyClient(ValueError("bad request"))
+    monkeypatch.setattr(api, "_clients", [client])
+    monkeypatch.setattr(api, "_current", 0)
+    monkeypatch.setattr(api, "_model_name", "fake-gemini")
+    with pytest.raises(ValueError):
+        language.analyze("Hello there.")
+    assert client.calls == 1
 
 
 def test_build_prompt():

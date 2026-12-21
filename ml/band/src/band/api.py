@@ -88,8 +88,6 @@ def analyze(answers):
 
     warnings = []
     seconds = sum(float(a.get("seconds") or 0) for a in answers)
-    if seconds < MIN_TOTAL_SECONDS:
-        warnings.append(f"Only {seconds:.0f} s of speech: the band is a rough guess.")
     missing = sorted({CRITERION[n] for n in FEATURES if features[n] is None})
     if missing:
         warnings.append("Not assessed: " + ", ".join(missing) + ". The band was predicted without it.")

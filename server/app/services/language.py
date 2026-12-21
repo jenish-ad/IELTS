@@ -6,20 +6,26 @@ from app.config import get_settings
 from app.schemas.language import LanguageResult
 
 NotConfiguredError = language.NotConfiguredError
+is_quota_error = language.is_quota_error
+is_transient_error = language.is_transient_error
 
 
 def is_configured() -> bool:
-    return bool(get_settings().gemini_api_key)
+    return bool(get_settings().gemini_api_keys)
 
 
 def load(device: str) -> None:
-    """Set up the Gemini client from the settings; without an API key, grading stays off and startup goes on."""
+    """Set up the Gemini clients from the settings; without an API key, grading stays off and startup goes on.
+
+    Every key is passed: when one's quota runs out, grading goes on with the next.
+    """
     settings = get_settings()
-    if not settings.gemini_api_key:
+    keys = settings.gemini_api_keys
+    if not keys:
         return
     language.load_models(
         device=device,
-        api_key=settings.gemini_api_key,
+        api_key=keys,
         model=settings.gemini_model,
         timeout_seconds=settings.gemini_timeout_seconds,
     )

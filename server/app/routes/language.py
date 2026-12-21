@@ -25,5 +25,12 @@ def analyze(body: LanguageRequest) -> LanguageResult:
     except language_service.NotConfiguredError as e:
         raise HTTPException(status_code=503, detail="grading is not configured: set GEMINI_API_KEY in .env") from e
     except Exception as e:
+        # Not 503 for these: the web client reads 503 as "not configured".
+        if language_service.is_quota_error(e):
+            logger.warning("language grading: every Gemini API key is out of quota")
+            raise HTTPException(status_code=502, detail="every Gemini API key is out of quota, try again later") from e
+        if language_service.is_transient_error(e):
+            logger.warning("language grading: Gemini is unavailable: %s", e)
+            raise HTTPException(status_code=502, detail="Gemini is overloaded right now, try again in a minute") from e
         logger.exception("language grading failed")
         raise HTTPException(status_code=502, detail="the grading service failed") from e

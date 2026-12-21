@@ -1,5 +1,7 @@
 """Settings, read from the environment or from the repository's root ``.env`` (see ``.env.example`` there)."""
 
+import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,10 +12,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 #: where docker-compose passes the variables instead.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = REPO_ROOT / ".env"
+#: Extra Gemini keys, each from its own Google project (the free quota is per project).
+EXTRA_GEMINI_KEY = re.compile(r"^GEMINI_API_KEY_(\d+)$", re.IGNORECASE)
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
+    #: ``extra="allow"`` keeps the .env entries without a field, such as ``GEMINI_API_KEY_2``, in ``model_extra``.
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="allow")
 
     #: Interface and port ``server.py`` listens on.
     host: str = "127.0.0.1"
@@ -35,6 +40,7 @@ class Settings(BaseSettings):
     #: which were trained on the original recognizer.
     phonemes_weights_dir: str = ""
     #: Gemini API key (https://aistudio.google.com/apikey) of the vocabulary and grammar grading. Empty turns it off.
+    #: More keys go in ``GEMINI_API_KEY_2``, ``_3``, ...: see :attr:`gemini_api_keys`.
     gemini_api_key: str = ""
     #: Gemini model that grades the transcripts.
     gemini_model: str = "gemini-3.5-flash-lite"
@@ -44,6 +50,22 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def gemini_api_keys(self) -> list[str]:
+        """``GEMINI_API_KEY`` then ``GEMINI_API_KEY_2``, ``_3``, ... (from .env or the environment), in order.
+
+        Grading moves to the next key when one's quota runs out. Blank values and repeats are dropped.
+        """
+        found = {name.upper(): value for name, value in (self.model_extra or {}).items()}
+        found.update({name.upper(): value for name, value in os.environ.items()})
+        numbered = sorted((int(m.group(1)), name) for name in found if (m := EXTRA_GEMINI_KEY.match(name)))
+        keys: list[str] = []
+        for value in [self.gemini_api_key] + [str(found[name] or "") for _, name in numbered]:
+            for key in value.split(","):
+                if key.strip() and key.strip() not in keys:
+                    keys.append(key.strip())
+        return keys
 
     @property
     def max_upload_bytes(self) -> int:

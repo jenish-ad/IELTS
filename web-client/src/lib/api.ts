@@ -1,3 +1,4 @@
+import type { BandAnswer, BandResult } from "@/types/band";
 import type { FluencyResult } from "@/types/fluency";
 import type { LanguageResult } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
@@ -95,6 +96,19 @@ export function analyzeFluency(
   if (options.part) form.append("part", String(options.part));
   if (options.transcript) form.append("transcript", JSON.stringify(options.transcript));
   return request<FluencyResult>("/api/fluency/analyze", { method: "POST", body: form, signal });
+}
+
+/**
+ * Overall IELTS Speaking band of a test (XGBoost on the server), from every answer's pronunciation, fluency and
+ * vocabulary/grammar results. Build each answer with `bandAnswer` in `@/lib/band`.
+ */
+export function predictBand(answers: BandAnswer[], signal?: AbortSignal): Promise<BandResult> {
+  return request<BandResult>("/api/band/predict", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+    signal,
+  });
 }
 
 export interface Health {

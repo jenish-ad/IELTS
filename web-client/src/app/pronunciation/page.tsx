@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { Recorder } from "@/components/audio/Recorder";
+import { BandEstimate, bandErrorMessage } from "@/components/band/BandEstimate";
 import { FluencyReport, fluencyErrorMessage } from "@/components/fluency/FluencyReport";
 import { LanguageGrade, languageErrorMessage } from "@/components/language/LanguageGrade";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
@@ -13,7 +14,9 @@ import { TranscriptCard } from "@/components/transcript/TranscriptCard";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { Recording } from "@/hooks/useRecorder";
-import { analyzeFluency, analyzeLanguage, analyzePronunciation, ApiError } from "@/lib/api";
+import { analyzeFluency, analyzeLanguage, analyzePronunciation, ApiError, predictBand } from "@/lib/api";
+import { bandAnswer } from "@/lib/band";
+import type { BandState } from "@/types/band";
 import type { FluencyState } from "@/types/fluency";
 import type { Grading } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
@@ -54,6 +57,8 @@ export default function PronunciationPage() {
   const [grading, setGrading] = useState<Grading | null>(null);
   /** Fluency features of the same clip, measured once the pronunciation result (and its transcript) is in. */
   const [fluency, setFluency] = useState<FluencyState | null>(null);
+  /** Estimated IELTS band, free speech only: requested once fluency and grading have both finished (or failed). */
+  const [band, setBand] = useState<BandState | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -69,6 +74,27 @@ export default function PronunciationPage() {
   }, [clip]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // The band model reads every analysis of the clip, so it runs last. A failed fluency or grading result is
+  // sent as missing: the band is still estimated, and flagged as less reliable.
+  useEffect(() => {
+    if (!result || result.mode !== "free" || band !== null || !fluency || !grading) return;
+    const settled = (status: string) => status === "done" || status === "failed";
+    if (!settled(fluency.status) || !settled(grading.status)) return;
+    const signal = abortRef.current?.signal;
+    const answer = bandAnswer(
+      result,
+      fluency.status === "done" ? fluency.result : null,
+      grading.status === "done" ? grading.grade : null,
+    );
+    setBand({ status: "running" });
+    predictBand([answer], signal)
+      .then((estimate) => setBand({ status: "done", result: estimate }))
+      .catch((caught: unknown) => {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setBand({ status: "failed", message: bandErrorMessage(caught) });
+      });
+  }, [result, fluency, grading, band]);
 
   const onRecorded = useCallback((recording: Recording | null) => {
     if (recording) {
@@ -108,6 +134,7 @@ export default function PronunciationPage() {
     setSelected(null);
     setGrading(null);
     setFluency(null);
+    setBand(null);
     try {
       const analysis = await analyzePronunciation(clip.blob, clip.filename, text, controller.signal);
       setResult(analysis);
@@ -161,7 +188,8 @@ export default function PronunciationPage() {
         <p className="mt-1 max-w-2xl text-slate-600">
           Record yourself or upload a clip. Type the sentence you read to have every word checked against it, or leave it
           empty to assess free speech, such as an answer to a Part 2 cue card. Every clip also gets its fluency features
-          measured (pauses, fillers, speed, repetitions); free speech also gets its vocabulary and grammar scored.
+          measured (pauses, fillers, speed, repetitions); free speech also gets its vocabulary and grammar scored and an
+          estimated IELTS band.
         </p>
       </div>
 
@@ -240,6 +268,7 @@ export default function PronunciationPage() {
 
       {result && (
         <div className="space-y-6">
+          {band && <BandEstimate state={band} />}
           <ScoreSummary result={result} />
           {fluency && <FluencyReport state={fluency} />}
           <TranscriptCard transcript={result.transcript} />

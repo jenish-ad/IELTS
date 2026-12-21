@@ -63,9 +63,10 @@ def test_missing_criteria_are_flagged(tiny_model):
     assert any("pronunciation" in w for w in result["warnings"])
 
 
-def test_short_tests_are_flagged(tiny_model):
+def test_short_tests_are_unreliable_without_a_warning(tiny_model):
     result = band.analyze([answer(7, seconds=10)])
-    assert any("rough guess" in w for w in result["warnings"])
+    assert not result["reliable"]
+    assert not any("s of speech" in w for w in result["warnings"])
 
 
 def test_analyze_needs_answers():
