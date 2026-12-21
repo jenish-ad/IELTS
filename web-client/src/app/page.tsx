@@ -6,13 +6,13 @@ const ASSESSMENTS = [
     href: "/speaking-test",
     title: "Speaking test",
     description:
-      "Answer one question from each part of the IELTS Speaking test, then get the pronunciation of all three answers analysed together.",
+      "Answer one question from each part of the IELTS Speaking test, then get the pronunciation, fluency, vocabulary and grammar of all three answers assessed together.",
   },
   {
     href: "/pronunciation",
     title: "Pronunciation",
     description:
-      "Record a sentence or a free answer. Get an overall score with accuracy, fluency and prosody, and see which words and sounds to work on.",
+      "Record a sentence or a free answer. Get an overall score with accuracy, fluency and prosody, your fluency features, and see which words and sounds to work on.",
   },
 ];
 

@@ -1,4 +1,4 @@
-# Ported from OpenPronounce (https://github.com/OpenPronounce/OpenPronounce).
+# Modified for this project, 2026.
 # Copyright (c) 2025-2026 Jean-François Lépine. AGPL-3.0-or-later: see LICENSE and NOTICE.
 """Goodness of pronunciation (GOP) of every expected phone, from forced alignment.
 
@@ -30,10 +30,25 @@ logger = logging.getLogger(__name__)
 WEIGHTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "weights")
 
 
+def weights_dirs():
+    """Directories searched for weights, in order: ``$PHONEMES_WEIGHTS_DIR`` when set, then :data:`WEIGHTS_DIR`.
+
+    The word model and the scorers read the phone recognizer's posteriors and hidden states, so
+    they must be trained on the recognizer they run with. A fine-tuned recognizer
+    (``$PHONEMES_PHONE_MODEL``) comes with its own weights in ``$PHONEMES_WEIGHTS_DIR``; a model
+    missing there (the missing-word model, never retrained) is taken from the shipped ones.
+    """
+    extra = os.environ.get("PHONEMES_WEIGHTS_DIR")
+    return [extra, WEIGHTS_DIR] if extra else [WEIGHTS_DIR]
+
+
 def model_path(name):
-    """Path of ``name`` in :data:`WEIGHTS_DIR`, or ``None`` when it is not there."""
-    path = os.path.join(WEIGHTS_DIR, name)
-    return path if os.path.exists(path) else None
+    """Path of ``name`` in the first of :func:`weights_dirs` that has it, or ``None``."""
+    for directory in weights_dirs():
+        path = os.path.join(directory, name)
+        if os.path.exists(path):
+            return path
+    return None
 
 
 def model_names(kind, lang=DEFAULT_LANGUAGE):
@@ -42,7 +57,7 @@ def model_names(kind, lang=DEFAULT_LANGUAGE):
 
 
 def find_model(kind, lang=DEFAULT_LANGUAGE):
-    """Path of the first of :func:`model_names` found in :data:`WEIGHTS_DIR`, or ``None``."""
+    """Path of the first of :func:`model_names` found in :func:`weights_dirs`, or ``None``."""
     for name in model_names(kind, lang):
         path = model_path(name)
         if path is not None:

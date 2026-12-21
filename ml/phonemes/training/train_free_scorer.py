@@ -1,4 +1,4 @@
-# Ported from OpenPronounce (https://github.com/OpenPronounce/OpenPronounce), benchmarks/free.py.
+# Modified for this project, 2026.
 # Copyright (c) 2025-2026 Jean-François Lépine. AGPL-3.0-or-later: see LICENSE and NOTICE.
 """Free-speech scorer on speechocean762: the prompt is hidden, the automatic transcript replaces it.
 

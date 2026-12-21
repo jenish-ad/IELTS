@@ -1,4 +1,4 @@
-# Ported from OpenPronounce (https://github.com/OpenPronounce/OpenPronounce), benchmarks/speechocean762.py.
+# Modified for this project, 2026.
 # Copyright (c) 2025-2026 Jean-François Lépine. AGPL-3.0-or-later: see LICENSE and NOTICE.
 """speechocean762: download and caching.
 
@@ -8,6 +8,10 @@ The dataset (parquet, with audio; Zhang et al., 2021, CC BY 4.0) is downloaded f
 Hugging Face Hub (``mispeech/speechocean762``) into ``data/phonemes/raw/``. What the
 training scripts compute from it (posteriors, hidden states, feature tables) goes to
 ``data/phonemes/processed/``. ``$PHONEMES_DATA_DIR`` moves both (``<dir>/raw``, ``<dir>/processed``).
+
+For a fine-tuned recognizer (``$PHONEMES_PHONE_MODEL``), point ``$PHONEMES_PROCESSED_DIR`` and
+``$PHONEMES_WEIGHTS_DIR`` at folders of its own: the cached posteriors and the trained weights
+then never mix with those of another recognizer, and the library reads the weights from there.
 """
 
 import argparse
@@ -18,12 +22,19 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+# transformers >= 5 fetches "hub kernels" (faster activations) from the Hugging Face Hub on every
+# model.train()/model.eval(): a network drop mid-run then kills training at the end of an epoch.
+# Every training script imports this module first, so they all run without them.
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = Path(os.environ.get("PHONEMES_DATA_DIR") or REPO_ROOT / "data" / "phonemes")
 RAW_DIR = DATA_DIR / "raw"
-PROCESSED_DIR = DATA_DIR / "processed"
-#: Where the training scripts write the models the library loads.
-WEIGHTS_DIR = Path(__file__).resolve().parents[1] / "src" / "phonemes" / "weights"
+PROCESSED_DIR = Path(os.environ.get("PHONEMES_PROCESSED_DIR") or DATA_DIR / "processed")
+#: Where the training scripts write the models the library loads (the shipped weights, unless
+#: ``$PHONEMES_WEIGHTS_DIR`` names the weights of another recognizer).
+WEIGHTS_DIR = Path(os.environ.get("PHONEMES_WEIGHTS_DIR")
+                   or Path(__file__).resolve().parents[1] / "src" / "phonemes" / "weights")
 
 DATASET_REPO = "mispeech/speechocean762"
 PARQUET = {"test": "data/test-00000-of-00001.parquet", "train": "data/train-00000-of-00001.parquet"}

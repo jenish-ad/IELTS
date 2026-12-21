@@ -25,6 +25,18 @@ Everything goes to ``data/phonemes/recognizer/`` (``--out`` moves it):
 - ``curves/*.png``: the seven training curves.
 
 Validation is 10 % of the train speakers. The test split is only read at the end.
+
+``--extra-data`` adds rows in the speechocean762 schema to training, such as the Nepali
+answer clips labelled by ``nepali_labels.py``:
+
+    python training/train_recognizer.py --fit --extra-data ../../data/phonemes/raw/nepali
+
+Their speakers are split 90/10 too. The held-out tenth is scored on its own (``val_extra_per``,
+logged and kept in ``history.json``) and never picks the checkpoint: those labels came from
+a recognizer, so the speechocean762 validation PER, against human labels, still decides.
+Rows without human phone scores (``phones-accuracy`` null) are left out of the F1/AUC/AP
+metrics. With ``--extra-data`` the output goes to ``data/phonemes/recognizer_extra/`` unless
+``--out`` says otherwise, so the checkpoint that labelled the extra rows is not overwritten.
 """
 
 import argparse
@@ -47,6 +59,7 @@ from dataset import DATA_DIR, load_rows
 logger = logging.getLogger("recognizer")
 
 DEFAULT_OUT = DATA_DIR / "recognizer"
+DEFAULT_EXTRA_OUT = DATA_DIR / "recognizer_extra"
 #: A phone is wrong for the raters below this accuracy (0-2 scale), as in train_word_model.
 HUMAN_BAD_PHONE = 2
 ARPABET_VOWELS = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW"}
@@ -146,6 +159,32 @@ def load_split(split, vocab, limit=None, seed=0):
     return [Utterance(r, vocab) for r in rows]
 
 
+def parquet_files(paths):
+    """The parquet files named by ``paths``: files as given, directories searched for ``*.parquet``."""
+    files = []
+    for path in map(Path, paths):
+        found = sorted(path.glob("*.parquet")) if path.is_dir() else [path]
+        if not found or not all(f.is_file() for f in found):
+            raise SystemExit(f"--extra-data: no parquet file at {path}")
+        files.extend(found)
+    return files
+
+
+def load_extra(paths, vocab, limit=None, seed=0):
+    """Utterances of extra parquet files in the speechocean762 schema (``utt`` taken from the audio path)."""
+    import pyarrow.parquet as pq
+
+    rows = []
+    for file in parquet_files(paths):
+        for row in pq.read_table(file).to_pylist():
+            row["utt"] = os.path.splitext(row["audio"]["path"])[0]
+            rows.append(row)
+    rows.sort(key=lambda r: r["utt"])
+    if limit:
+        rows = random.Random(seed).sample(rows, min(limit, len(rows)))
+    return [Utterance(r, vocab) for r in rows]
+
+
 def speaker_split(utterances, val_share=0.1, seed=0):
     speakers = sorted({u.speaker for u in utterances})
     random.Random(seed).shuffle(speakers)
@@ -239,6 +278,8 @@ def mdd_scores(log_posteriors, utt, vocab, lang="en"):
     """
     from phonemes import gop, phones
 
+    if any(w.get("phones-accuracy") is None for w in utt.words):
+        return [], []  # no human phone scores (machine-labelled extra data)
     words, groups = phones.get_expected_phones(utt.text, lang, normalize=False)
     if words != [w["text"].lower() for w in utt.words]:
         return [], []
@@ -316,15 +357,22 @@ def f1_at(wrong, scores, threshold):
     return 2 * precision * recall / max(precision + recall, 1e-12)
 
 
-def epoch_metrics(model, extractor, train_eval, val, vocab, device, args, amp_dtype):
-    """Train (fixed subset) and validation metrics, with F1 at the threshold of best F1 on train."""
+def epoch_metrics(model, extractor, train_eval, val, vocab, device, args, amp_dtype, extra_val=()):
+    """Train (fixed subset) and validation metrics, with F1 at the threshold of best F1 on train.
+
+    ``extra_val`` (held-out extra-data speakers) adds ``val_extra_loss`` and ``val_extra_per``.
+    """
     tr = evaluate(model, extractor, train_eval, vocab, device, args.eval_batch_size, amp_dtype)
     va = evaluate(model, extractor, val, vocab, device, args.eval_batch_size, amp_dtype)
     threshold, train_f1 = best_f1_threshold(tr["wrong"], tr["scores"])
-    return {
+    metrics = {
         "train_loss": tr["loss"], "val_loss": va["loss"], "train_per": tr["per"], "val_per": va["per"],
         "train_f1": train_f1, "val_f1": f1_at(va["wrong"], va["scores"], threshold), "threshold": threshold,
     }
+    if extra_val:
+        ex = evaluate(model, extractor, extra_val, vocab, device, args.eval_batch_size, amp_dtype, mdd=False)
+        metrics.update({"val_extra_loss": ex["loss"], "val_extra_per": ex["per"]})
+    return metrics
 
 
 # ---------------------------------------------------------------------------
@@ -355,6 +403,16 @@ def fit(args):
     train_eval = random.Random(args.seed).sample(train, min(args.train_eval_size, len(train)))
     logger.info("train %d utterances (%d with a target), val %d (%d speakers), train subset for curves %d",
                 len(train), len(train_fit), len(val), len({u.speaker for u in val}), len(train_eval))
+    extra_val = []
+    if args.extra_data:
+        extra = load_extra(args.extra_data, vocab, args.extra_limit, args.seed)
+        extra_train, extra_val = speaker_split(extra, seed=args.seed)
+        extra_val = [u for u in extra_val if u.target is not None]
+        extra_fit = [u for u in extra_train if u.target is not None]
+        train_fit = train_fit + extra_fit
+        logger.info("extra data: %d utterances, train %d (%d speakers), held out %d (%d speakers)", len(extra),
+                    len(extra_fit), len({u.speaker for u in extra_fit}), len(extra_val),
+                    len({u.speaker for u in extra_val}))
 
     extractor, model = load_model(device, args.train_layers)
     if args.gradient_checkpointing:
@@ -371,12 +429,15 @@ def fit(args):
                "epochs": [], "steps": []}
 
     def log_epoch(epoch, running_loss, seconds):
-        m = epoch_metrics(model, extractor, train_eval, val, vocab, device, args, amp_dtype)
+        m = epoch_metrics(model, extractor, train_eval, val, vocab, device, args, amp_dtype, extra_val)
         m.update({"epoch": epoch, "running_train_loss": running_loss, "seconds": seconds})
         history["epochs"].append(m)
         logger.info("epoch %d: loss train %.3f val %.3f | PER train %.3f val %.3f | F1 train %.3f val %.3f (%.0fs)",
                     epoch, m["train_loss"], m["val_loss"], m["train_per"], m["val_per"], m["train_f1"], m["val_f1"],
                     seconds)
+        if "val_extra_per" in m:
+            logger.info("epoch %d: extra data held out: loss %.3f PER %.3f (machine labels: not used to pick the "
+                        "checkpoint)", epoch, m["val_extra_loss"], m["val_extra_per"])
         with open(out / "history.json", "w") as f:
             json.dump(history, f, indent=1)
         return m
@@ -632,7 +693,12 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fit", action="store_true", help="fine-tune, evaluate on test, plot the curves")
     mode.add_argument("--plots", action="store_true", help="redraw the curves from history.json and test_scores.npz")
-    parser.add_argument("--out", default=str(DEFAULT_OUT), help=f"output directory (default: {DEFAULT_OUT})")
+    parser.add_argument("--out", help=f"output directory (default: {DEFAULT_OUT}, or {DEFAULT_EXTRA_OUT} with "
+                                      "--extra-data)")
+    parser.add_argument("--extra-data", nargs="+", metavar="PATH",
+                        help="parquet files or directories of extra training rows in the speechocean762 schema "
+                             "(e.g. the output of nepali_labels.py)")
+    parser.add_argument("--extra-limit", type=int, help="use only this many extra rows (smoke test)")
     parser.add_argument("--epochs", type=int, default=15)
     parser.add_argument("--lr", type=float, default=3e-5)
     parser.add_argument("--warmup", type=float, default=0.1, help="share of the steps with a rising learning rate")
@@ -648,6 +714,8 @@ def main(argv=None):
     parser.add_argument("--test-limit", type=int, help="use only this many test utterances")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
+    if args.out is None:
+        args.out = str(DEFAULT_EXTRA_OUT if args.extra_data else DEFAULT_OUT)
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s", datefmt="%H:%M:%S")
     logger.setLevel(logging.INFO)
     for noisy in ("kernels", "matplotlib", "huggingface_hub", "httpx"):

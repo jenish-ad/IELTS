@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { Recorder } from "@/components/audio/Recorder";
+import { FluencyReport, fluencyErrorMessage } from "@/components/fluency/FluencyReport";
 import { LanguageGrade, languageErrorMessage } from "@/components/language/LanguageGrade";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
 import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
@@ -12,9 +13,11 @@ import { TranscriptCard } from "@/components/transcript/TranscriptCard";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { Recording } from "@/hooks/useRecorder";
-import { analyzeLanguage, analyzePronunciation, ApiError } from "@/lib/api";
+import { analyzeFluency, analyzeLanguage, analyzePronunciation, ApiError } from "@/lib/api";
+import type { FluencyState } from "@/types/fluency";
 import type { Grading } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
+import type { Transcript } from "@/types/transcript";
 
 const ACCEPTED = [".webm", ".wav", ".mp3", ".m4a"];
 const MAX_UPLOAD_MB = 20;
@@ -49,6 +52,8 @@ export default function PronunciationPage() {
   const [selected, setSelected] = useState<number | null>(null);
   /** Vocabulary and grammar: free speech only (read aloud, the words are the given sentence's, not the speaker's). */
   const [grading, setGrading] = useState<Grading | null>(null);
+  /** Fluency features of the same clip, measured once the pronunciation result (and its transcript) is in. */
+  const [fluency, setFluency] = useState<FluencyState | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -102,10 +107,12 @@ export default function PronunciationPage() {
     setResult(null);
     setSelected(null);
     setGrading(null);
+    setFluency(null);
     try {
       const analysis = await analyzePronunciation(clip.blob, clip.filename, text, controller.signal);
       setResult(analysis);
       setSelected(analysis.words.find(isProblem)?.position ?? null);
+      measureFluency(clip, analysis.transcript, controller.signal);
       if (analysis.mode === "free") gradeLanguage(analysis.transcript.text, controller.signal);
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") return;
@@ -113,6 +120,17 @@ export default function PronunciationPage() {
     } finally {
       if (abortRef.current === controller) setLoading(false);
     }
+  }
+
+  /** Measures the fluency features of the clip in the background, reusing the pronunciation transcript. */
+  function measureFluency(source: Clip, transcript: Transcript, signal: AbortSignal) {
+    setFluency({ status: "running" });
+    analyzeFluency(source.blob, source.filename, { transcript }, signal)
+      .then((result) => setFluency({ status: "done", result }))
+      .catch((caught: unknown) => {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setFluency({ status: "failed", message: fluencyErrorMessage(caught) });
+      });
   }
 
   /** Grades the vocabulary and grammar of a free-speech transcript in the background. */
@@ -142,8 +160,8 @@ export default function PronunciationPage() {
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Pronunciation</h1>
         <p className="mt-1 max-w-2xl text-slate-600">
           Record yourself or upload a clip. Type the sentence you read to have every word checked against it, or leave it
-          empty to assess free speech, such as an answer to a Part 2 cue card: free speech also gets its vocabulary and
-          grammar scored.
+          empty to assess free speech, such as an answer to a Part 2 cue card. Every clip also gets its fluency features
+          measured (pauses, fillers, speed, repetitions); free speech also gets its vocabulary and grammar scored.
         </p>
       </div>
 
@@ -223,6 +241,7 @@ export default function PronunciationPage() {
       {result && (
         <div className="space-y-6">
           <ScoreSummary result={result} />
+          {fluency && <FluencyReport state={fluency} />}
           <TranscriptCard transcript={result.transcript} />
           {grading && (
             <LanguageGrade

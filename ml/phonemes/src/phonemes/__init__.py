@@ -1,4 +1,4 @@
-"""ielts-phonemes: phoneme-level pronunciation assessment, ported from OpenPronounce.
+"""ielts-phonemes: phoneme-level pronunciation assessment.
 
 Typical usage::
 
@@ -14,7 +14,13 @@ Typical usage::
 See :func:`phonemes.analyze` for the result fields.
 """
 
-from .api import analyze, load_models, models_loaded
+import os
+
+# transformers >= 5 fetches "hub kernels" (faster activations) from the Hugging Face Hub on every
+# model.train()/model.eval(): without a network, loading the models would fail. They are not needed.
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
+from .api import analyze, load_models, models_loaded  # noqa: E402
 
 __version__ = "0.1.0"
 

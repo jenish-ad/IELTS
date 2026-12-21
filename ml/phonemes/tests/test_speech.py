@@ -168,7 +168,7 @@ class TestScoringFunctions(unittest.TestCase):
         self.assertEqual(speech.compute_pronunciation_score(-5, -2), 100.0)
 
     def test_weights_of_the_two_terms(self):
-        # the acoustic weight of OpenPronounce's formula is spread over the two others: 4/7 and 3/7
+        # the acoustic weight of the original formula is spread over the two others: 4/7 and 3/7
         self.assertAlmostEqual(speech.compute_pronunciation_score(1.0, 0.0), round(300 / 7, 2))
         self.assertAlmostEqual(speech.compute_pronunciation_score(0.0, 1.0), round(400 / 7, 2))
 

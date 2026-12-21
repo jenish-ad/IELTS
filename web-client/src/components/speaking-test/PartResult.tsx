@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 
+import { FluencyReport } from "@/components/fluency/FluencyReport";
 import { LanguageGrade } from "@/components/language/LanguageGrade";
 import { PhoneDetail } from "@/components/pronunciation/PhoneDetail";
 import { ScoreSummary } from "@/components/pronunciation/ScoreSummary";
 import { isProblem, WordList } from "@/components/pronunciation/WordList";
 import { TranscriptCard } from "@/components/transcript/TranscriptCard";
 import { Card } from "@/components/ui/Card";
+import type { FluencyState } from "@/types/fluency";
 import type { Grading } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
 import type { Question } from "@/types/questions";
@@ -18,10 +20,11 @@ interface PartResultProps {
   result: PronunciationResult | null;
   error: string | null;
   grading: Grading;
+  fluency: FluencyState;
 }
 
-/** The analysis of one part: the question, the answer to replay, its scores, its words and its language. */
-export function PartResult({ question, audioUrl, result, error, grading }: PartResultProps) {
+/** The analysis of one part: the question, the answer to replay, its scores, its fluency, its words and its language. */
+export function PartResult({ question, audioUrl, result, error, grading, fluency }: PartResultProps) {
   const [selected, setSelected] = useState<number | null>(() => result?.words.find(isProblem)?.position ?? null);
   const selectedWord = result?.words.find((word) => word.position === selected) ?? null;
   const problems = result ? result.words.filter(isProblem).length : 0;
@@ -41,6 +44,7 @@ export function PartResult({ question, audioUrl, result, error, grading }: PartR
       {result && (
         <>
           <ScoreSummary result={result} />
+          <FluencyReport state={fluency} />
           <TranscriptCard transcript={result.transcript} />
           <LanguageGrade
             grade={grading.status === "done" ? grading.grade : null}

@@ -26,6 +26,8 @@ WORKDIR /app
 COPY ml/phonemes/pyproject.toml ml/phonemes/README.md /app/ml/phonemes/
 COPY ml/parakeet/pyproject.toml ml/parakeet/README.md /app/ml/parakeet/
 COPY ml/language/pyproject.toml ml/language/README.md /app/ml/language/
+COPY ml/fluency/pyproject.toml ml/fluency/README.md /app/ml/fluency/
+COPY ml/band/pyproject.toml ml/band/README.md /app/ml/band/
 COPY server/pyproject.toml server/uv.lock server/.python-version /app/server/
 WORKDIR /app/server
 RUN uv sync --frozen --no-dev --no-install-project --no-install-local
@@ -33,6 +35,8 @@ RUN uv sync --frozen --no-dev --no-install-project --no-install-local
 COPY ml/phonemes/src /app/ml/phonemes/src
 COPY ml/parakeet/src /app/ml/parakeet/src
 COPY ml/language/src /app/ml/language/src
+COPY ml/fluency/src /app/ml/fluency/src
+COPY ml/band/src /app/ml/band/src
 COPY server/app /app/server/app
 COPY server/server.py /app/server/
 RUN uv sync --frozen --no-dev

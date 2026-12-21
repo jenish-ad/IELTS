@@ -1,8 +1,8 @@
-# Ported from OpenPronounce (https://github.com/OpenPronounce/OpenPronounce).
+# Modified for this project, 2026.
 # Copyright (c) 2025-2026 Jean-François Lépine. AGPL-3.0-or-later: see LICENSE and NOTICE.
 """Pronunciation assessment of a read sentence: transcription, phonemization, phone comparison and scoring.
 
-Compared with OpenPronounce, the acoustic term (DTW between the learner's Wav2Vec2
+Compared with the original implementation, the acoustic term (DTW between the learner's Wav2Vec2
 embeddings and a synthesized native reading) and the phoneme DTW traces are left out: no
 TTS is needed, and the scores learned from human ratings never read them.
 """
@@ -247,8 +247,8 @@ def _feedback(words_with_errors):
 
 
 # The formula used before the trained scorer weighted an acoustic distance (0.3), the phone
-# error rate (0.4) and the word error rate (0.3). The acoustic term is not ported: as in
-# OpenPronounce with ``acoustic=False``, its weight is spread over the two other terms.
+# error rate (0.4) and the word error rate (0.3). The acoustic term is left out: as in the
+# original with ``acoustic=False``, its weight is spread over the two other terms.
 SCORE_WEIGHTS = {"acoustic": 0.3, "phonemes": 0.4, "words": 0.3}
 
 

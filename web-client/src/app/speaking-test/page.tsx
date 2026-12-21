@@ -4,17 +4,20 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Recorder } from "@/components/audio/Recorder";
+import { averageMeasures, fluencyErrorMessage, MeasureList } from "@/components/fluency/FluencyReport";
 import { languageErrorMessage, TenScore } from "@/components/language/LanguageGrade";
 import { PartResult } from "@/components/speaking-test/PartResult";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ScoreRing } from "@/components/ui/ScoreRing";
 import type { Recording } from "@/hooks/useRecorder";
-import { analyzePronunciation, ApiError, analyzeLanguage } from "@/lib/api";
+import { analyzeFluency, analyzePronunciation, ApiError, analyzeLanguage } from "@/lib/api";
 import { loadQuestionSet, PARTS, pickTest } from "@/lib/questions";
+import type { FluencyResult, FluencyState } from "@/types/fluency";
 import type { Grading, LanguageResult } from "@/types/language";
 import type { PronunciationResult, Scores } from "@/types/pronunciation";
 import type { Question, SpeakingPart } from "@/types/questions";
+import type { Transcript } from "@/types/transcript";
 
 /** Longest answer per part, in seconds. Part 2 uses the cue card's own time when it has one. */
 const MAX_SECONDS: Record<SpeakingPart, number> = { 1: 60, 2: 120, 3: 90 };
@@ -45,6 +48,7 @@ const EMPTY_RECORDINGS: PerPart<Recording | null> = { 1: null, 2: null, 3: null 
 const EMPTY_URLS: PerPart<string | null> = { 1: null, 2: null, 3: null };
 const PENDING: PerPart<Analysis> = { 1: { status: "pending" }, 2: { status: "pending" }, 3: { status: "pending" } };
 const PENDING_GRADES: PerPart<Grading> = { 1: { status: "pending" }, 2: { status: "pending" }, 3: { status: "pending" } };
+const PENDING_FLUENCY: PerPart<FluencyState> = { 1: { status: "pending" }, 2: { status: "pending" }, 3: { status: "pending" } };
 
 function messageOf(error: unknown): string {
   if (error instanceof ApiError) {
@@ -57,6 +61,12 @@ function messageOf(error: unknown): string {
 function averageGrade(grades: LanguageResult[], key: "vocabulary" | "grammar"): number | null {
   if (grades.length === 0) return null;
   return grades.reduce((sum, g) => sum + g[key].score, 0) / grades.length;
+}
+
+/** Mean 0-1 fluency score over the parts that have one; null when none has. */
+function averageFluency(results: FluencyResult[]): number | null {
+  const scores = results.map((r) => r.score).filter((s): s is number => s !== null);
+  return scores.length === 0 ? null : scores.reduce((sum, s) => sum + s, 0) / scores.length;
 }
 
 function clock(seconds: number): string {
@@ -145,6 +155,7 @@ export default function SpeakingTestPage() {
   const [recordings, setRecordings] = useState<PerPart<Recording | null>>(EMPTY_RECORDINGS);
   const [analyses, setAnalyses] = useState<PerPart<Analysis>>(PENDING);
   const [grades, setGrades] = useState<PerPart<Grading>>(PENDING_GRADES);
+  const [fluency, setFluency] = useState<PerPart<FluencyState>>(PENDING_FLUENCY);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -196,6 +207,7 @@ export default function SpeakingTestPage() {
     setRecordings(EMPTY_RECORDINGS);
     setAnalyses(PENDING);
     setGrades(PENDING_GRADES);
+    setFluency(PENDING_FLUENCY);
     setStage({ kind: "intro" });
   }
 
@@ -214,9 +226,21 @@ export default function SpeakingTestPage() {
       });
   }
 
+  /** Measures the fluency of one answer in the background, reusing the transcript of its pronunciation analysis. */
+  function measureFluency(part: SpeakingPart, recording: Recording, transcript: Transcript, signal: AbortSignal) {
+    setFluency((current) => ({ ...current, [part]: { status: "running" } }));
+    analyzeFluency(recording.blob, recording.filename, { part, transcript }, signal)
+      .then((result) => setFluency((current) => ({ ...current, [part]: { status: "done", result } })))
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setFluency((current) => ({ ...current, [part]: { status: "failed", message: fluencyErrorMessage(error) } }));
+      });
+  }
+
   /**
    * Analyses the pronunciation of the three answers one after another (the models are shared), then shows the
-   * results. Each answer's vocabulary and grammar are graded from its transcript as soon as it is ready.
+   * results. As soon as an answer's transcript is ready, its vocabulary and grammar are graded and its fluency is
+   * measured, in the background.
    */
   async function analyseAll() {
     abortRef.current?.abort();
@@ -224,12 +248,14 @@ export default function SpeakingTestPage() {
     abortRef.current = controller;
     setAnalyses(PENDING);
     setGrades(PENDING_GRADES);
+    setFluency(PENDING_FLUENCY);
     setStage({ kind: "analysing" });
     for (const part of PARTS) {
       const recording = recordings[part];
       if (!recording) {
         setAnalyses((current) => ({ ...current, [part]: { status: "failed", message: "No answer was recorded." } }));
         setGrades((current) => ({ ...current, [part]: { status: "failed", message: "No answer was recorded." } }));
+        setFluency((current) => ({ ...current, [part]: { status: "failed", message: "No answer was recorded." } }));
         continue;
       }
       setAnalyses((current) => ({ ...current, [part]: { status: "running" } }));
@@ -237,10 +263,12 @@ export default function SpeakingTestPage() {
         const result = await analyzePronunciation(recording.blob, recording.filename, undefined, controller.signal);
         setAnalyses((current) => ({ ...current, [part]: { status: "done", result } }));
         grade(part, result.transcript.text, controller.signal);
+        measureFluency(part, recording, result.transcript, controller.signal);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setAnalyses((current) => ({ ...current, [part]: { status: "failed", message: messageOf(error) } }));
         setGrades((current) => ({ ...current, [part]: { status: "failed", message: "No transcript to grade." } }));
+        setFluency((current) => ({ ...current, [part]: { status: "failed", message: "The answer could not be analysed." } }));
       }
     }
     if (abortRef.current === controller) setStage({ kind: "results" });
@@ -254,7 +282,7 @@ export default function SpeakingTestPage() {
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Speaking test</h1>
       <p className="mt-1 max-w-2xl text-slate-600">
         One question from each part of the IELTS Speaking test. Record your answers, then get your pronunciation,
-        vocabulary and grammar assessed for all three at once.
+        fluency, vocabulary and grammar assessed for all three at once.
       </p>
     </div>
   );
@@ -398,6 +426,9 @@ export default function SpeakingTestPage() {
   const graded = PARTS.flatMap((part) => (grades[part].status === "done" ? [grades[part].grade] : []));
   const grading = PARTS.some((part) => grades[part].status === "running");
   const gradingFailed = PARTS.flatMap((part) => (grades[part].status === "failed" ? [grades[part].message] : []));
+  const measured = PARTS.flatMap((part) => (fluency[part].status === "done" ? [fluency[part].result] : []));
+  const fluencyScore = averageFluency(measured);
+  const measuring = PARTS.some((part) => fluency[part].status === "running");
 
   return (
     <div className="space-y-8">
@@ -457,6 +488,56 @@ export default function SpeakingTestPage() {
       </Card>
 
       <Card
+        title="Fluency features"
+        description="Pauses, fillers, speed and repetitions, measured from your recordings: the average of the parts measured, out of 100. Separate from the pronunciation scores above."
+      >
+        <div className="flex flex-col items-center gap-6 sm:flex-row sm:justify-around">
+          <ScoreRing
+            value={fluencyScore === null ? null : fluencyScore * 100}
+            label="Fluency features"
+            size={120}
+            muted={measured.length > 0 && measured.every((r) => !r.reliable)}
+          />
+          <div className="grid w-full max-w-md grid-cols-3 gap-3">
+            {PARTS.map((part) => {
+              const state = fluency[part];
+              const score = state.status === "done" ? state.result.score : null;
+              return (
+                <div key={part} className="rounded-lg bg-slate-50 p-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Part {part}</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">
+                    {score === null ? "–" : Math.round(score * 100)}
+                  </p>
+                  {state.status === "done" && !state.result.reliable && (
+                    <p className="text-xs text-amber-700">short answer</p>
+                  )}
+                  {state.status === "failed" && <p className="text-xs text-rose-700">not measured</p>}
+                  {state.status === "running" && <p className="text-xs text-slate-500">measuring…</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        {measuring && (
+          <p className="mt-4 flex items-center gap-2 text-sm text-slate-500">
+            <Spinner className="text-slate-400" /> Measuring…
+          </p>
+        )}
+        {measured.length > 0 && (
+          <div className="mt-6">
+            <p className="mb-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+              Across your answers (longer answers count more)
+            </p>
+            <MeasureList {...averageMeasures(measured)} />
+          </div>
+        )}
+        <p className="mt-4 text-xs text-slate-500">
+          A guide, not an IELTS band. It covers how smoothly you speak, not what you say. See each part below for where
+          you paused and what to work on.
+        </p>
+      </Card>
+
+      <Card
         title="Vocabulary and grammar"
         description={
           graded.length > 0
@@ -496,6 +577,7 @@ export default function SpeakingTestPage() {
             result={analysis.status === "done" ? analysis.result : null}
             error={analysis.status === "failed" ? analysis.message : null}
             grading={grades[part]}
+            fluency={fluency[part]}
           />
         );
       })}

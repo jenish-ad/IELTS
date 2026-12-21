@@ -1,5 +1,8 @@
+import type { FluencyResult } from "@/types/fluency";
 import type { LanguageResult } from "@/types/language";
 import type { PronunciationResult } from "@/types/pronunciation";
+import type { SpeakingPart } from "@/types/questions";
+import type { Transcript } from "@/types/transcript";
 
 /** Base URL of the server, baked in at build time. */
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -75,6 +78,23 @@ export function analyzeLanguage(
     body: JSON.stringify({ transcript, question: question ?? null }),
     signal,
   });
+}
+
+/**
+ * Fluency of one answer (pauses, fillers, speed, repetitions), scored 0-1. Pass the `transcript` of its
+ * pronunciation result so the server does not transcribe the recording again.
+ */
+export function analyzeFluency(
+  audio: Blob,
+  filename: string,
+  options: { part?: SpeakingPart; transcript?: Transcript } = {},
+  signal?: AbortSignal,
+): Promise<FluencyResult> {
+  const form = new FormData();
+  form.append("file", audio, filename);
+  if (options.part) form.append("part", String(options.part));
+  if (options.transcript) form.append("transcript", JSON.stringify(options.transcript));
+  return request<FluencyResult>("/api/fluency/analyze", { method: "POST", body: form, signal });
 }
 
 export interface Health {

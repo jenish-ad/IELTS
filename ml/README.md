@@ -1,8 +1,11 @@
 # ML modules
 
 Each folder here is one assessment of IELTS Speaking: `phonemes/` (pronunciation), `parakeet/`
-(the transcript, with word timestamps) and `language/` (vocabulary and grammar, scored 0-10 from the transcript by
-Google Gemini) today, then `fluency/`. Modules are independent: adding one never touches another.
+(the transcript, with word timestamps), `language/` (vocabulary and grammar, scored 0-10 from the transcript by
+Google Gemini) and `fluency/` (pauses, fillers, speech rate and repetitions, from the waveform and the
+transcript). `band/` predicts the overall IELTS band from the other modules' results (XGBoost, trained on
+band-labelled tests); it takes those results as input and never imports the modules. Modules are independent:
+adding one never touches another.
 
 ## The module contract
 

@@ -1,7 +1,6 @@
 # ielts-phonemes
 
-Pronunciation assessment at the level of individual sounds, ported from
-[OpenPronounce](https://github.com/OpenPronounce/OpenPronounce) (AGPL-3.0-or-later). English only.
+Pronunciation assessment at the level of individual sounds (AGPL-3.0-or-later). English only.
 
 ```python
 import phonemes
@@ -28,8 +27,7 @@ result = phonemes.analyze(waveform)                     # free speech: no expect
   `reliable` is false (the recording does not match the sentence, words were not said, too little speech, a
   poor recording), the scores are still returned but should not be shown as they are.
 
-`phonemes.analyze()` documents every field of the result. Field names follow OpenPronounce's
-`docs/reference.md`.
+`phonemes.analyze()` documents every field of the result.
 
 ## How it works
 
@@ -57,7 +55,7 @@ result = phonemes.analyze(waveform)                     # free speech: no expect
 The two Wav2Vec2 checkpoints (about 2.4 GB) are downloaded from the Hugging Face Hub on first use. The models in
 `weights/` are plain JSON: scikit-learn trees and networks exported to JSON, read in numpy.
 
-### What was left out of OpenPronounce
+### What was left out
 
 Languages other than English and their models, espeak, TTS, the acoustic DTW distance and phoneme traces,
 visemes, the CLI, the browser/JS port, the distilled student models, and the WavLM, ZIPA, telephone and group
@@ -81,7 +79,7 @@ key of each model file:
 speechocean762 is short read sentences by Mandarin speakers. Long spontaneous IELTS answers and other first
 languages have not been measured. `training/evaluate.py` checks the scores against your own ratings.
 
-This port gives the same scores as OpenPronounce on `tests/assets/developer1.flac`
+It gives the same scores as the reference implementation on `tests/assets/developer1.flac`
 (`PHONEMES_MODEL_TESTS=1 uv run pytest tests/test_parity.py`).
 
 ## Tests
@@ -164,13 +162,37 @@ because the expected phone wins on every frame, and no threshold can split that 
 
 To use the checkpoint, set `PHONEMES_PHONE_MODEL=data/phonemes/recognizer/checkpoint`. The word model and both
 scorers were trained on the original recognizer's posteriors, so rerun steps 1-3 with that variable set before
-trusting the scores.
+trusting the scores. Give that recognizer its own folders, so that its caches and weights never mix with the
+shipped ones:
+
+```bash
+export PHONEMES_PHONE_MODEL=data/phonemes/recognizer/checkpoint
+export PHONEMES_WEIGHTS_DIR=data/phonemes/recognizer/weights      # where --fit writes, and where the library looks first
+export PHONEMES_PROCESSED_DIR=data/phonemes/recognizer/processed  # posterior and feature caches
+```
+
+The library reads a model from `$PHONEMES_WEIGHTS_DIR` when it is there, else from the shipped `weights/` (the
+missing-word model is never retrained). The server takes both variables from the root `.env`.
+
+#### Nepali answer clips as extra training data
+
+`training/nepali_labels.py` turns the answer clips of `datasets/speaking/` into rows in the speechocean762
+schema: dictionary phones, plus the Nepali-typical sound changes (v/w/b, z→s, th→t, sh/s, final t/d dropped,
+tense/lax vowels) that the recognizer hears clearly, written as `mispronunciations`. They are machine labels:
+the human score fields stay null and the rows are left out of the F1/AUC/AP metrics.
+
+```bash
+python training/nepali_labels.py                    # ~25 min: data/phonemes/raw/nepali/{nepali.parquet,report.json}
+python training/train_recognizer.py --fit --gradient-checkpointing --extra-data ../../data/phonemes/raw/nepali
+```
+
+With `--extra-data` the recognizer goes to `data/phonemes/recognizer_extra/`; the checkpoint is still picked on
+the speechocean762 validation PER (human labels).
 
 Each script also has `--report`, which scores the shipped model on the test split. The missing-word model
-(`weights/word_missing_generic.json`) comes from OpenPronounce as it is. Its training script
-(`benchmarks/missing_extra.py` there) was not ported.
+(`weights/word_missing_generic.json`) is used as it is: it has no training script here.
 
 ## Licence
 
-AGPL-3.0-or-later, like OpenPronounce. See `LICENSE` and `NOTICE` at the repository root. CMUdict is under its
+AGPL-3.0-or-later. CMUdict is under its
 own BSD-style licence (`src/phonemes/data/cmudict.LICENSE`).

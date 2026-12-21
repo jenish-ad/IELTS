@@ -6,7 +6,6 @@ shape, so that a caller never has to know which path ran:
 - with ``expected_text``, the read-sentence path (:func:`phonemes.speech.compare_audio_with_text`);
 - without it, the free-speech path (:func:`phonemes.free.assess`).
 
-Field names follow OpenPronounce's ``docs/reference.md`` where they apply.
 """
 
 import logging

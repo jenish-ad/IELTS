@@ -1,4 +1,4 @@
-# Ported from OpenPronounce (https://github.com/OpenPronounce/OpenPronounce).
+# Modified for this project, 2026.
 # Copyright (c) 2025-2026 Jean-François Lépine. AGPL-3.0-or-later: see LICENSE and NOTICE.
 """Utterance-level scores (total, accuracy, fluency, prosody) learned from human ratings.
 

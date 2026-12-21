@@ -1,0 +1,126 @@
+{
+  "features": [
+    "mean_length_of_run",
+    "repetitions_per_100_words",
+    "articulation_rate",
+    "speech_rate",
+    "mid_clause_pauses_per_minute",
+    "pause_ratio",
+    "long_pauses_per_minute",
+    "fillers_per_minute",
+    "pron_total",
+    "pron_accuracy",
+    "pron_fluency",
+    "pron_prosodic",
+    "pron_unclear_ratio",
+    "vocabulary_score",
+    "grammar_score",
+    "mtld",
+    "mean_word_length",
+    "long_word_ratio"
+  ],
+  "params": {
+    "objective": "reg:squarederror",
+    "max_depth": 2,
+    "eta": 0.05,
+    "min_child_weight": 3,
+    "subsample": 0.8,
+    "colsample_bynode": 0.8,
+    "lambda": 2.0,
+    "tree_method": "hist",
+    "monotone_constraints": "(1,-1,1,1,-1,-1,-1,-1,1,1,1,1,-1,1,1,1,1,1)",
+    "nthread": 4
+  },
+  "rounds": 300,
+  "candidates": 73,
+  "band_range": [
+    5.5,
+    8.5
+  ],
+  "band_counts": {
+    "5.5": 4,
+    "6": 23,
+    "6.5": 31,
+    "7": 7,
+    "7.5": 5,
+    "8": 2,
+    "8.5": 1
+  },
+  "short_tests_per_candidate": 5,
+  "cv": {
+    "mean": {
+      "full": {
+        "mae": 0.40448828290753625,
+        "mae_rounded": 0.39726027397260266,
+        "exact": 0.4246575342465754,
+        "within_half": 0.8356164383561644,
+        "spearman": -0.03638833594147125,
+        "qwk": 0.0
+      },
+      "short": {
+        "mae": 0.40448828290753625,
+        "mae_rounded": 0.39726027397260266,
+        "exact": 0.4246575342465754,
+        "within_half": 0.8356164383561644,
+        "spearman": -0.036388335941471256,
+        "qwk": 0.0
+      }
+    },
+    "ridge": {
+      "full": {
+        "mae": 0.3264642467237499,
+        "mae_rounded": 0.3171232876712328,
+        "exact": 0.43287671232876707,
+        "within_half": 0.9328767123287671,
+        "spearman": 0.6761285641474942,
+        "qwk": 0.6329025979986195
+      },
+      "short": {
+        "mae": 0.35489819500544295,
+        "mae_rounded": 0.3356164383561644,
+        "exact": 0.42904109589041095,
+        "within_half": 0.9054794520547945,
+        "spearman": 0.629269553738292,
+        "qwk": 0.6329392280026738
+      }
+    },
+    "xgboost": {
+      "full": {
+        "mae": 0.3252933012296076,
+        "mae_rounded": 0.3212328767123288,
+        "exact": 0.4178082191780822,
+        "within_half": 0.9397260273972602,
+        "spearman": 0.6657455446864149,
+        "qwk": 0.6612382251557927
+      },
+      "short": {
+        "mae": 0.34581859301214346,
+        "mae_rounded": 0.33301369863013697,
+        "exact": 0.42027397260273974,
+        "within_half": 0.9183561643835617,
+        "spearman": 0.6449348427223507,
+        "qwk": 0.6669566475061374
+      }
+    }
+  },
+  "importance": {
+    "grammar_score": 0.1138,
+    "pron_total": 0.0865,
+    "mtld": 0.0749,
+    "articulation_rate": 0.0658,
+    "pause_ratio": 0.0554,
+    "speech_rate": 0.0537,
+    "mid_clause_pauses_per_minute": 0.0327,
+    "vocabulary_score": 0.0324,
+    "mean_length_of_run": 0.0273,
+    "long_pauses_per_minute": 0.0164,
+    "pron_accuracy": 0.0145,
+    "pron_unclear_ratio": 0.0134,
+    "mean_word_length": 0.0099,
+    "long_word_ratio": 0.0064,
+    "repetitions_per_100_words": 0.0056,
+    "pron_fluency": 0.0027,
+    "pron_prosodic": 0.0022,
+    "fillers_per_minute": 0.0015
+  }
+}

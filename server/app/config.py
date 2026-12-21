@@ -8,7 +8,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 #: ``.env`` at the repository root, shared by the server and the web client. Absent in the Docker image,
 #: where docker-compose passes the variables instead.
-ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = REPO_ROOT / ".env"
 
 
 class Settings(BaseSettings):
@@ -27,6 +28,12 @@ class Settings(BaseSettings):
     max_audio_seconds: float = 180.0
     #: Load the models at startup. ``false`` loads them on the first request (tests, quick restarts).
     preload_models: bool = True
+    #: Phone recognizer: a fine-tuned checkpoint folder (relative paths are from the repository root).
+    #: Empty uses the original ``facebook/wav2vec2-lv-60-espeak-cv-ft``.
+    phonemes_phone_model: str = ""
+    #: Word model and scorers trained for that recognizer (same rules). Empty uses the shipped ones,
+    #: which were trained on the original recognizer.
+    phonemes_weights_dir: str = ""
     #: Gemini API key (https://aistudio.google.com/apikey) of the vocabulary and grammar grading. Empty turns it off.
     gemini_api_key: str = ""
     #: Gemini model that grades the transcripts.
@@ -41,6 +48,19 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return int(self.max_upload_mb * 1024 * 1024)
+
+    def phonemes_environment(self) -> dict[str, str]:
+        """``PHONEMES_PHONE_MODEL`` / ``PHONEMES_WEIGHTS_DIR`` for the ``phonemes`` module, paths made absolute.
+
+        The module reads them from the process environment, which a ``.env`` file does not reach.
+        """
+        env = {}
+        for name, value in (("PHONEMES_PHONE_MODEL", self.phonemes_phone_model),
+                            ("PHONEMES_WEIGHTS_DIR", self.phonemes_weights_dir)):
+            if value.strip():
+                path = Path(value.strip()).expanduser()
+                env[name] = str(path if path.is_absolute() else REPO_ROOT / path)
+        return env
 
 
 @lru_cache

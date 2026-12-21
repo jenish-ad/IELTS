@@ -1,6 +1,6 @@
 """Response of ``POST /api/phonemes/analyze``: mirrors ``phonemes.analyze()``.
 
-Field names follow OpenPronounce's ``docs/reference.md``. Keep ``web-client/src/types/pronunciation.ts`` in step.
+Keep ``web-client/src/types/pronunciation.ts`` in step.
 """
 
 from typing import Literal

@@ -1,7 +1,7 @@
 [project]
 name = "ielts-phonemes"
 version = "0.1.0"
-description = "Phoneme-level pronunciation assessment (Wav2Vec2 forced alignment, models trained on speechocean762), ported from OpenPronounce."
+description = "Phoneme-level pronunciation assessment (Wav2Vec2 forced alignment, models trained on speechocean762)."
 readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.11"
